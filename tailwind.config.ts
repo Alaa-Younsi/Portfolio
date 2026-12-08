@@ -21,6 +21,7 @@ export default {
       sans: [
         "Geist Mono Variable",
         "Geist Mono",
+        "Noto Kufi Arabic Variable",
         "ui-monospace",
         "SFMono-Regular",
         "Menlo",
@@ -29,6 +30,7 @@ export default {
       mono: [
         "Geist Mono Variable",
         "Geist Mono",
+        "Noto Kufi Arabic Variable",
         "ui-monospace",
         "SFMono-Regular",
         "Menlo",
@@ -39,6 +41,7 @@ export default {
         "Martian Mono Variable",
         "Martian Mono",
         "Geist Mono Variable",
+        "Noto Kufi Arabic Variable",
         "ui-monospace",
         "monospace",
       ],

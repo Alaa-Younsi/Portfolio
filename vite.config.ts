@@ -1,6 +1,7 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
-import type { Plugin } from "vite";
+import { loadEnv, type Plugin, type ViteDevServer } from "vite";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -22,16 +23,78 @@ Disallow: /fonts/
 Sitemap: ${SITE_URL}/sitemap.xml
 `;
 
-const sitemapXml = (): string => `<?xml version="1.0" encoding="UTF-8"?>
+const sitemapXml = (): string => {
+  const lastmod = new Date().toISOString().slice(0, 10);
+  return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>${SITE_URL}/</loc>
-    <lastmod>${new Date().toISOString().slice(0, 10)}</lastmod>
+    <lastmod>${lastmod}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>1.0</priority>
   </url>
+  <url>
+    <loc>${SITE_URL}/start</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
 </urlset>
 `;
+};
+
+/** Extra HTML pages, served at clean URLs like Vercel's `cleanUrls` does. */
+const PAGES = ["start"] as const;
+
+function cleanUrl(req: IncomingMessage): void {
+  const [path, query] = (req.url ?? "").split("?");
+  const page = PAGES.find((name) => path === `/${name}` || path === `/${name}/`);
+  if (page) req.url = `/${page}.html${query ? `?${query}` : ""}`;
+}
+
+async function readBody(req: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/**
+ * Runs `api/lead.ts` inside the dev server, so the form works locally exactly
+ * as it will on Vercel. Put the variables in `.env.local` (see `.env.example`);
+ * `LEAD_DRY_RUN=1` validates without sending.
+ */
+function devApi(server: ViteDevServer) {
+  return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    if (!req.url?.startsWith("/api/lead")) return next();
+    if (req.method !== "POST") {
+      res.statusCode = 405;
+      res.end();
+      return;
+    }
+    try {
+      const mod = (await server.ssrLoadModule("/api/lead.ts")) as {
+        POST: (request: Request) => Promise<Response>;
+      };
+      const response = await mod.POST(
+        new Request(`http://localhost${req.url}`, {
+          method: "POST",
+          headers: { "content-type": req.headers["content-type"] ?? "" },
+          body: await readBody(req),
+        }),
+      );
+      res.statusCode = response.status;
+      response.headers.forEach((value, key) => {
+        res.setHeader(key, value);
+      });
+      res.end(await response.text());
+    } catch (error) {
+      server.ssrFixStacktrace(error as Error);
+      console.error(error);
+      res.statusCode = 500;
+      res.end();
+    }
+  };
+}
 
 /** Derives every absolute URL in the output from `SITE_URL`. */
 function seo(): Plugin {
@@ -45,7 +108,9 @@ function seo(): Plugin {
 
     // Dev should serve exactly what production will, rather than 404.
     configureServer(server) {
+      server.middlewares.use(devApi(server));
       server.middlewares.use((req, res, next) => {
+        cleanUrl(req);
         if (req.url === "/robots.txt") {
           res.setHeader("Content-Type", "text/plain; charset=utf-8");
           res.end(ROBOTS_TXT);
@@ -60,6 +125,13 @@ function seo(): Plugin {
       });
     },
 
+    configurePreviewServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        cleanUrl(req);
+        next();
+      });
+    },
+
     generateBundle() {
       this.emitFile({ type: "asset", fileName: "robots.txt", source: ROBOTS_TXT });
       this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemapXml() });
@@ -67,45 +139,57 @@ function seo(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), seo()],
+export default defineConfig(({ mode }) => {
+  // Server-only variables for the dev API (never prefixed with VITE_, so none
+  // of them can reach the browser bundle).
+  for (const [key, value] of Object.entries(loadEnv(mode, process.cwd(), ["RESEND_", "LEAD_"]))) {
+    process.env[key] ??= value;
+  }
 
-  define: {
-    __SITE_URL__: JSON.stringify(SITE_URL),
-  },
+  return {
+    plugins: [react(), seo()],
 
-  resolve: {
-    alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
+    define: {
+      __SITE_URL__: JSON.stringify(SITE_URL),
     },
-  },
 
-  build: {
-    // Browsers that ship native ESM + top-level await. Keeps the bundle small
-    // and avoids shipping transpiled legacy helpers nobody executes.
-    target: "es2022",
-    cssTarget: "chrome111",
-    sourcemap: false,
-    // The module-preload polyfill is injected as an INLINE <script>, which is
-    // the only thing forcing `script-src 'unsafe-inline'` into the CSP.
-    // Every browser in the `target` list supports modulepreload natively.
-    modulePreload: { polyfill: false },
-    rollupOptions: {
-      output: {
-        // React barely changes between deploys; the app code changes often.
-        // Splitting them keeps the vendor chunk cached across releases.
-        codeSplitting: {
-          groups: [{ name: "react", test: /node_modules\/(react|react-dom|scheduler)\// }],
+    resolve: {
+      alias: {
+        "@": fileURLToPath(new URL("./src", import.meta.url)),
+      },
+    },
+
+    build: {
+      // Browsers that ship native ESM + top-level await. Keeps the bundle small
+      // and avoids shipping transpiled legacy helpers nobody executes.
+      target: "es2022",
+      cssTarget: "chrome111",
+      sourcemap: false,
+      // The module-preload polyfill is injected as an INLINE <script>, which is
+      // the only thing forcing `script-src 'unsafe-inline'` into the CSP.
+      // Every browser in the `target` list supports modulepreload natively.
+      modulePreload: { polyfill: false },
+      rollupOptions: {
+        input: {
+          main: fileURLToPath(new URL("./index.html", import.meta.url)),
+          start: fileURLToPath(new URL("./start.html", import.meta.url)),
+        },
+        output: {
+          // React barely changes between deploys; the app code changes often.
+          // Splitting them keeps the vendor chunk cached across releases.
+          codeSplitting: {
+            groups: [{ name: "react", test: /node_modules\/(react|react-dom|scheduler)\// }],
+          },
         },
       },
     },
-  },
 
-  test: {
-    environment: "jsdom",
-    globals: true,
-    setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
-    css: false,
-  },
+    test: {
+      environment: "jsdom",
+      globals: true,
+      setupFiles: ["./src/test/setup.ts"],
+      include: ["src/**/*.test.{ts,tsx}", "api/**/*.test.ts"],
+      css: false,
+    },
+  };
 });

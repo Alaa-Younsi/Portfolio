@@ -1,0 +1,400 @@
+/**
+ * POST /api/lead — the project brief submitted from /start.
+ *
+ * Everything the browser sends is validated again here; the client-side checks
+ * are only for the visitor's comfort. A valid brief is emailed through Resend
+ * with the website type, the budget tier and the requested Google Meet slot
+ * up front, so low-budget requests can be triaged from the subject line alone.
+ *
+ * The file is deliberately self-contained (no imports from /src): Vercel
+ * compiles each function on its own. `api/lead.test.ts` keeps the option ids
+ * below in step with the ones the page offers in `src/data/brief.ts`.
+ *
+ * Environment (Vercel → Settings → Environment Variables):
+ *   RESEND_API_KEY   required — https://resend.com/api-keys
+ *   LEAD_TO_EMAIL    required — the inbox that receives the briefs
+ *   LEAD_FROM_EMAIL  optional — a sender on a domain verified in Resend;
+ *                    defaults to Resend's shared test sender
+ *   LEAD_DRY_RUN=1   optional — validate and answer 200 without sending (local testing)
+ */
+
+export const LANGS = ["en", "fr", "ar"] as const;
+export type Lang = (typeof LANGS)[number];
+
+export const OFFERS = {
+  ecommerce: "E-commerce platform",
+  vitrine: "Showcase website (site vitrine)",
+  software: "Software",
+  platform: "Custom platform",
+} as const;
+export type OfferId = keyof typeof OFFERS;
+
+/** Rank 1 is the smallest budget. The rank leads the email subject. */
+export const BUDGETS = {
+  "dzd-1": { rank: 1, label: "< 100,000 DA" },
+  "dzd-2": { rank: 2, label: "100,000 – 300,000 DA" },
+  "dzd-3": { rank: 3, label: "300,000 – 600,000 DA" },
+  "dzd-4": { rank: 4, label: "600,000 – 1,200,000 DA" },
+  "dzd-5": { rank: 5, label: "1,200,000 DA +" },
+  "eur-1": { rank: 1, label: "< 700 €" },
+  "eur-2": { rank: 2, label: "700 – 2,000 €" },
+  "eur-3": { rank: 3, label: "2,000 – 4,000 €" },
+  "eur-4": { rank: 4, label: "4,000 – 8,000 €" },
+  "eur-5": { rank: 5, label: "8,000 € +" },
+  "usd-1": { rank: 1, label: "< $750" },
+  "usd-2": { rank: 2, label: "$750 – $2,000" },
+  "usd-3": { rank: 3, label: "$2,000 – $4,500" },
+  "usd-4": { rank: 4, label: "$4,500 – $9,000" },
+  "usd-5": { rank: 5, label: "$9,000 +" },
+} as const;
+export type BudgetId = keyof typeof BUDGETS;
+
+/** Bookable meeting hours, in Algiers time. */
+export const SLOT_HOURS = [10, 11, 12, 14, 15, 16, 17, 18] as const;
+/** How many days ahead a meeting can be booked. Today is never bookable. */
+export const BOOKING_WINDOW_DAYS = 21;
+export const MEETING_MINUTES = 30;
+export const NOTE_MAX = 1500;
+
+/** Algeria has kept UTC+1 all year round since 1981 — no DST to account for. */
+const ALGIERS_OFFSET_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_BODY_BYTES = 16 * 1024;
+/** A human cannot fill the form faster than this; bots usually do. */
+const MIN_FILL_MS = 3000;
+
+export type Lead = {
+  lang: Lang;
+  offer: OfferId;
+  name: string;
+  /** E.164 without spaces, e.g. +213696281500. */
+  phone: string;
+  budget: BudgetId;
+  note: string;
+  /** Algiers calendar date, YYYY-MM-DD. */
+  date: string;
+  hour: (typeof SLOT_HOURS)[number];
+  /** The visitor's IANA time zone, only used to show their local time. */
+  timeZone: string | null;
+};
+
+export type LeadField = "lang" | "offer" | "name" | "phone" | "budget" | "note" | "slot";
+
+export type Validation =
+  | { ok: true; lead: Lead; spam: boolean }
+  | { ok: false; errors: LeadField[] };
+
+const has = <T extends object>(record: T, key: unknown): key is keyof T =>
+  typeof key === "string" && Object.hasOwn(record, key);
+
+const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+/**
+ * Accepts the shapes people actually type: spaces, dashes, brackets, a 00
+ * international prefix, or an Algerian national number (05/06/07…).
+ */
+export function normalizePhone(raw: string): string | null {
+  let digits = raw.replace(/[\s\-().]/g, "");
+  if (digits.startsWith("00")) digits = `+${digits.slice(2)}`;
+  if (/^0[5-7]\d{8}$/.test(digits)) digits = `+213${digits.slice(1)}`;
+  if (!digits.startsWith("+")) digits = `+${digits}`;
+  return /^\+[1-9]\d{7,14}$/.test(digits) ? digits : null;
+}
+
+/** Today's calendar date in Algiers, YYYY-MM-DD. */
+export function algiersToday(now: Date): string {
+  return new Date(now.getTime() + ALGIERS_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** Adds whole days to a YYYY-MM-DD date. */
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** The UTC instant a meeting starts at. */
+export function meetingStart(date: string, hour: number): Date {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + hour * 60 * 60 * 1000 - ALGIERS_OFFSET_MS);
+}
+
+function validTimeZone(value: string): string | null {
+  if (!value || value.length > 64) return null;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+export function validateLead(input: unknown, now: Date = new Date()): Validation {
+  const body = (typeof input === "object" && input !== null ? input : {}) as Record<
+    string,
+    unknown
+  >;
+  const errors: LeadField[] = [];
+
+  const lang = has({ en: 1, fr: 1, ar: 1 }, body.lang) ? (body.lang as Lang) : null;
+  if (!lang) errors.push("lang");
+
+  const offer = has(OFFERS, body.offer) ? body.offer : null;
+  if (!offer) errors.push("offer");
+
+  const name = str(body.name).replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 80) errors.push("name");
+
+  const phone = normalizePhone(str(body.phone));
+  if (!phone) errors.push("phone");
+
+  const budget = has(BUDGETS, body.budget) ? body.budget : null;
+  if (!budget) errors.push("budget");
+
+  const note = str(body.note);
+  if (note.length > NOTE_MAX) errors.push("note");
+
+  const date = str(body.date);
+  const hour = typeof body.hour === "number" ? body.hour : Number.NaN;
+  const today = algiersToday(now);
+  const dateOk =
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) &&
+    date > today &&
+    date <= addDays(today, BOOKING_WINDOW_DAYS);
+  const hourOk = (SLOT_HOURS as readonly number[]).includes(hour);
+  if (!dateOk || !hourOk) errors.push("slot");
+
+  if (errors.length > 0 || !lang || !offer || !phone || !budget) {
+    return { ok: false, errors };
+  }
+
+  // Honeypot filled, or the form was submitted inhumanly fast: answer as if it
+  // worked so the bot learns nothing, but never send it.
+  const startedAt = typeof body.startedAt === "number" ? body.startedAt : 0;
+  const spam = str(body.website) !== "" || now.getTime() - startedAt < MIN_FILL_MS;
+
+  return {
+    ok: true,
+    spam,
+    lead: {
+      lang,
+      offer,
+      name,
+      phone,
+      budget,
+      note,
+      date,
+      hour: hour as Lead["hour"],
+      timeZone: validTimeZone(str(body.timeZone)),
+    },
+  };
+}
+
+/* ------------------------------------------------------------------------ */
+/* The email                                                                 */
+/* ------------------------------------------------------------------------ */
+
+const escapeHtml = (value: string): string =>
+  value.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
+  );
+
+const LANG_NAMES: Record<Lang, string> = { en: "English", fr: "French", ar: "Arabic" };
+const LOCALES: Record<Lang, string> = { en: "en-GB", fr: "fr-FR", ar: "ar-DZ" };
+
+const formatIn = (
+  instant: Date,
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+  locale = "en-GB",
+): string =>
+  new Intl.DateTimeFormat(locale, { timeZone, hourCycle: "h23", ...options }).format(instant);
+
+const gcalStamp = (instant: Date): string =>
+  instant
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
+
+/** A WhatsApp reply in the visitor's own language, ready to send. */
+function whatsappReply(lead: Lead, when: string): string {
+  const first = lead.name.split(" ")[0] ?? lead.name;
+  switch (lead.lang) {
+    case "fr":
+      return `Bonjour ${first}, c'est Alaa. J'ai bien reçu votre demande de projet. Je vous confirme notre appel Google Meet le ${when} (heure d'Alger). Voici le lien : `;
+    case "ar":
+      return `مرحبًا ${first}، معك علاء. لقد استلمت طلب مشروعك. أؤكد لك موعد مكالمتنا على Google Meet يوم ${when} (بتوقيت الجزائر). إليك الرابط: `;
+    default:
+      return `Hello ${first}, this is Alaa. I received your project request. Our Google Meet call is confirmed for ${when} (Algiers time). Here is the link: `;
+  }
+}
+
+export function buildEmail(lead: Lead): { subject: string; html: string; text: string } {
+  const offer = OFFERS[lead.offer];
+  const budget = BUDGETS[lead.budget];
+  const start = meetingStart(lead.date, lead.hour);
+  const end = new Date(start.getTime() + MEETING_MINUTES * 60 * 1000);
+
+  const algiers = formatIn(start, "Africa/Algiers", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  // In the visitor's language: it goes into the WhatsApp reply written to them.
+  const short = formatIn(
+    start,
+    "Africa/Algiers",
+    { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" },
+    LOCALES[lead.lang],
+  );
+  const local =
+    lead.timeZone && lead.timeZone !== "Africa/Algiers"
+      ? `${formatIn(start, lead.timeZone, {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        })} (${lead.timeZone})`
+      : null;
+
+  const digits = lead.phone.slice(1);
+  const whatsapp = `https://wa.me/${digits}?text=${encodeURIComponent(whatsappReply(lead, short))}`;
+  const calendar = `https://calendar.google.com/calendar/render?${new URLSearchParams({
+    action: "TEMPLATE",
+    text: `Google Meet — ${lead.name} (${offer})`,
+    dates: `${gcalStamp(start)}/${gcalStamp(end)}`,
+    ctz: "Africa/Algiers",
+    details: [
+      `Website type: ${offer}`,
+      `Budget: ${budget.label} (${budget.rank}/5)`,
+      `WhatsApp: ${lead.phone} — https://wa.me/${digits}`,
+      lead.note ? `\nNotes:\n${lead.note}` : "",
+    ].join("\n"),
+  })}`;
+
+  const subject = `[${budget.rank}/5 · ${budget.label}] ${offer} — ${lead.name}`;
+
+  const rows: [string, string][] = [
+    ["Website type", `<strong style="font-size:18px">${escapeHtml(offer)}</strong>`],
+    ["Budget", `<strong>${escapeHtml(budget.label)}</strong> &nbsp;·&nbsp; tier ${budget.rank}/5`],
+    ["Name", escapeHtml(lead.name)],
+    [
+      "WhatsApp",
+      `<a href="https://wa.me/${digits}" style="color:#000">${escapeHtml(lead.phone)}</a>`,
+    ],
+    [
+      "Google Meet",
+      `${escapeHtml(algiers)} (Algiers)${local ? `<br><span style="color:#666">Client's time: ${escapeHtml(local)}</span>` : ""}`,
+    ],
+    ["Language", LANG_NAMES[lead.lang]],
+    [
+      "Notes",
+      lead.note
+        ? escapeHtml(lead.note).replace(/\n/g, "<br>")
+        : '<span style="color:#999">—</span>',
+    ],
+  ];
+
+  const button = (href: string, label: string, dark: boolean) =>
+    `<a href="${escapeHtml(href)}" style="display:inline-block;margin:0 8px 8px 0;padding:12px 18px;border:1px solid #000;font-weight:600;text-decoration:none;${
+      dark ? "background:#000;color:#fff" : "background:#fff;color:#000"
+    }">${label}</a>`;
+
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f4f4;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#000">
+<table role="presentation" width="100%" style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #000;border-collapse:collapse">
+<tr><td style="padding:20px 24px;background:#000;color:#fff;font-size:13px;letter-spacing:.04em">■ NEW PROJECT BRIEF — BUDGET TIER ${budget.rank}/5</td></tr>
+<tr><td style="padding:8px 24px 0">
+<table role="presentation" width="100%" style="border-collapse:collapse;font-size:14px;line-height:1.5">
+${rows
+  .map(
+    ([label, value]) =>
+      `<tr><td style="padding:12px 16px 12px 0;border-bottom:1px solid #e5e5e5;color:#666;white-space:nowrap;vertical-align:top">${label}</td><td style="padding:12px 0;border-bottom:1px solid #e5e5e5">${value}</td></tr>`,
+  )
+  .join("\n")}
+</table></td></tr>
+<tr><td style="padding:20px 24px 16px">
+${button(calendar, "Create the Google Meet event", true)}
+${button(whatsapp, "Confirm on WhatsApp", false)}
+</td></tr>
+</table></body></html>`;
+
+  const text = [
+    `NEW PROJECT BRIEF — BUDGET TIER ${budget.rank}/5`,
+    "",
+    `Website type: ${offer}`,
+    `Budget:       ${budget.label} (${budget.rank}/5)`,
+    `Name:         ${lead.name}`,
+    `WhatsApp:     ${lead.phone}  https://wa.me/${digits}`,
+    `Google Meet:  ${algiers} (Algiers)${local ? `\n              Client's time: ${local}` : ""}`,
+    `Language:     ${LANG_NAMES[lead.lang]}`,
+    "",
+    "Notes:",
+    lead.note || "—",
+    "",
+    `Create the Google Meet event: ${calendar}`,
+    `Confirm on WhatsApp: ${whatsapp}`,
+  ].join("\n");
+
+  return { subject, html, text };
+}
+
+/* ------------------------------------------------------------------------ */
+/* The handler                                                               */
+/* ------------------------------------------------------------------------ */
+
+const json = (status: number, body: Record<string, unknown>): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+
+export async function POST(request: Request): Promise<Response> {
+  if (!(request.headers.get("content-type") ?? "").includes("application/json")) {
+    return json(415, { ok: false, error: "unsupported_media_type" });
+  }
+
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) return json(413, { ok: false, error: "too_large" });
+
+  let input: unknown;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return json(400, { ok: false, error: "invalid_json" });
+  }
+
+  const result = validateLead(input);
+  if (!result.ok) return json(400, { ok: false, error: "invalid", fields: result.errors });
+  if (result.spam || process.env.LEAD_DRY_RUN === "1") return json(200, { ok: true });
+
+  const apiKey = process.env.RESEND_API_KEY;
+  const to = process.env.LEAD_TO_EMAIL;
+  if (!apiKey || !to) {
+    console.error("[lead] RESEND_API_KEY or LEAD_TO_EMAIL is not set");
+    return json(503, { ok: false, error: "not_configured" });
+  }
+
+  const email = buildEmail(result.lead);
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: process.env.LEAD_FROM_EMAIL || "Portfolio Leads <onboarding@resend.dev>",
+      to: [to],
+      subject: email.subject,
+      html: email.html,
+      text: email.text,
+    }),
+  });
+
+  if (!response.ok) {
+    console.error("[lead] Resend rejected the email", response.status, await response.text());
+    return json(502, { ok: false, error: "send_failed" });
+  }
+
+  return json(200, { ok: true });
+}

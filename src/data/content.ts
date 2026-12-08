@@ -5,6 +5,8 @@ export type ExternalLink = {
   readonly href: string;
   /** Announced by screen readers in place of the decorative arrow glyph. */
   readonly description: string;
+  /** Pages of this site open in place; everything else opens a new tab. */
+  readonly internal?: true;
 };
 
 /** Typed biography on the home screen — one array entry per rendered line. */
@@ -80,8 +82,9 @@ export const contactLinks: readonly ExternalLink[] = [
   },
   {
     label: "Contact\u2197",
-    href: socials.linktree,
-    description: "Contact Alaa Younsi via Linktree (opens in a new tab)",
+    href: "/start",
+    description: "Start a project with Alaa Younsi",
+    internal: true,
   },
 ] as const;
 

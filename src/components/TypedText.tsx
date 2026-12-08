@@ -44,11 +44,13 @@ type TypedLinkProps = {
   href: string;
   /** Full description of the destination — becomes the accessible name. */
   description: string;
+  /** Same-site pages open in place instead of a new tab. */
+  internal?: boolean | undefined;
   className?: string;
 };
 
 /** A typed external link that re-decodes itself on hover. */
-export function TypedLink({ line, href, description, className }: TypedLinkProps) {
+export function TypedLink({ line, href, description, internal, className }: TypedLinkProps) {
   const { display, play } = useScramble(line.full, { duration: 480 });
   if (!line.text && !line.scramble) return null;
 
@@ -57,8 +59,7 @@ export function TypedLink({ line, href, description, className }: TypedLinkProps
   return (
     <a
       href={href}
-      target="_blank"
-      rel="noopener noreferrer"
+      {...(internal ? {} : { target: "_blank", rel: "noopener noreferrer" })}
       aria-label={description}
       className={`animate-summon ${className ?? ""}`}
       onMouseEnter={line.done ? play : undefined}
