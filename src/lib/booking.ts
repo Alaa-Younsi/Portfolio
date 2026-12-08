@@ -28,12 +28,16 @@ export function slotInstant(date: string, hour: SlotHour): Date {
   return new Date(Date.parse(`${date}T00:00:00Z`) + hour * HOUR_MS - ALGIERS_OFFSET_MS);
 }
 
+let timeZone: string | null | undefined;
+
 export function visitorTimeZone(): string | null {
+  if (timeZone !== undefined) return timeZone;
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || null;
   } catch {
-    return null;
+    timeZone = null;
   }
+  return timeZone;
 }
 
 /** True when the visitor's clock reads the same as Algiers at that instant. */
@@ -41,8 +45,21 @@ export function sameAsAlgiers(instant: Date): boolean {
   return instant.getTimezoneOffset() === -60;
 }
 
-const formatter = (lang: Lang, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(LANG_META[lang].locale, { hourCycle: "h23", ...options });
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Building an Intl.DateTimeFormat costs far more than using one, and the
+ * booking grid formats ~70 labels per render — so each one is built once.
+ */
+const formatter = (lang: Lang, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat => {
+  const key = `${lang}|${JSON.stringify(options)}`;
+  let cached = formatters.get(key);
+  if (!cached) {
+    cached = new Intl.DateTimeFormat(LANG_META[lang].locale, { hourCycle: "h23", ...options });
+    formatters.set(key, cached);
+  }
+  return cached;
+};
 
 /** Weekday + day + month for a day chip. The date is a calendar day, so read it in UTC. */
 export function dayParts(

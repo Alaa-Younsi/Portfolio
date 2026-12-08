@@ -8,18 +8,22 @@ type StarFieldProps = {
   fullScreen: boolean;
   /** Which set of planets and ships is in the sky. */
   scene: Scene;
+  /** Lighter rendering for content-heavy pages; fixed for the component's lifetime. */
+  lite?: boolean;
 };
 
-export function StarField({ fullScreen, scene }: StarFieldProps) {
+export function StarField({ fullScreen, scene, lite = false }: StarFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fieldRef = useRef<StarFieldHandle | null>(null);
   const reducedMotion = usePrefersReducedMotion();
 
+  // `lite` is read once: rebuilding the sky mid-visit would reset it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const field = createStarField(canvas);
+    const field = createStarField(canvas, "home", { lite });
     fieldRef.current = field;
     return () => {
       field.destroy();

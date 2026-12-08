@@ -940,8 +940,36 @@ function drawShip(
 // Runtime
 // ---------------------------------------------------------------------------
 
-export function createCosmos(initial: Scene): Cosmos {
-  const sets: Record<Scene, SceneSet> = { home: homeSet(), chronicle: chronicleSet() };
+export type CosmosOptions = {
+  /**
+   * Build only this scene. Pages that never collapse (the /start form) skip
+   * baking the other scene's planets and nebulae entirely.
+   */
+  only?: Scene;
+  /**
+   * Cap on the pixel density planet bitmaps are baked at. Baking is per-pixel
+   * work on the main thread; behind a form, 1x is indistinguishable and ~4x cheaper.
+   */
+  maxBitmapDpr?: number;
+};
+
+const emptySet = (): SceneSet => ({
+  planets: [],
+  ships: [],
+  nebulae: [],
+  nebulaBitmaps: [],
+  alpha: 0,
+  target: 0,
+});
+
+export function createCosmos(initial: Scene, options: CosmosOptions = {}): Cosmos {
+  const build = (scene: Scene, make: () => SceneSet): SceneSet =>
+    options.only && options.only !== scene ? emptySet() : make();
+  const sets: Record<Scene, SceneSet> = {
+    home: build("home", homeSet),
+    chronicle: build("chronicle", chronicleSet),
+  };
+  const bakeDpr = (dpr: number): number => Math.min(dpr, options.maxBitmapDpr ?? dpr);
   for (const key of Object.keys(sets) as Scene[]) {
     sets[key].alpha = key === initial ? 1 : 0;
     sets[key].target = sets[key].alpha;
@@ -979,7 +1007,8 @@ export function createCosmos(initial: Scene): Cosmos {
    * Paint at most one bitmap per frame, inactive scene included, so the work
    * is spread across idle frames instead of landing on the collapse.
    */
-  const warm = (bounds: Bounds, dpr: number): void => {
+  const warm = (bounds: Bounds, screenDpr: number): void => {
+    const dpr = bakeDpr(screenDpr);
     const w = bounds.right - bounds.left;
     const h = bounds.bottom - bounds.top;
     const cx = bounds.left + w / 2;
@@ -1070,7 +1099,7 @@ export function createCosmos(initial: Scene): Cosmos {
           const x = bounds.left + p.fx * w + p.ox;
           const y = bounds.top + p.fy * h + p.oy;
           // Bitmap pixels per planet radius tells us how big to draw it now.
-          const pxRadius = Math.min(MAX_BITMAP_RADIUS, p.bitmapRadius * dpr);
+          const pxRadius = Math.min(MAX_BITMAP_RADIUS, p.bitmapRadius * bakeDpr(dpr));
           const size = (p.bitmap.width / pxRadius) * radius;
           ctx.globalAlpha = set.alpha;
           ctx.drawImage(p.bitmap, x - size / 2, y - size / 2, size, size);

@@ -81,9 +81,9 @@ export const contactLinks: readonly ExternalLink[] = [
     description: "Visit the X profile of Alaa Younsi (opens in a new tab)",
   },
   {
-    label: "Contact\u2197",
+    label: "Book a meeting\u2197",
     href: "/start",
-    description: "Start a project with Alaa Younsi",
+    description: "Book a meeting with Alaa Younsi",
     internal: true,
   },
 ] as const;

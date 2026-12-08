@@ -8,6 +8,14 @@
 
 import { type Bounds, createCosmos, type Scene } from "./cosmos";
 
+export type StarFieldOptions = {
+  /**
+   * For content-heavy pages on phones: one scene only, planets baked at 1x and
+   * the canvas capped at 1.5x. The sky looks the same; the main thread stays free.
+   */
+  lite?: boolean;
+};
+
 type Star = {
   x: number;
   y: number;
@@ -74,7 +82,12 @@ function frameInset(): { x: number; y: number } {
   };
 }
 
-export function createStarField(canvas: HTMLCanvasElement, scene: Scene = "home"): StarFieldHandle {
+export function createStarField(
+  canvas: HTMLCanvasElement,
+  scene: Scene = "home",
+  { lite = false }: StarFieldOptions = {},
+): StarFieldHandle {
+  const maxDpr = lite ? 1.5 : MAX_DPR;
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("StarField: 2D context unavailable");
 
@@ -92,7 +105,7 @@ export function createStarField(canvas: HTMLCanvasElement, scene: Scene = "home"
   let sprite: HTMLCanvasElement | null = null;
   let nextMeteor = 4 + Math.random() * 6;
   const meteors: Meteor[] = [];
-  const cosmos = createCosmos(scene);
+  const cosmos = createCosmos(scene, lite ? { only: scene, maxBitmapDpr: 1 } : {});
 
   const bounds = { top: 0, bottom: 1, left: 0, right: 1 };
   const velocity = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -188,7 +201,7 @@ export function createStarField(canvas: HTMLCanvasElement, scene: Scene = "home"
       bounds.right = (window.innerWidth - inset.x) / window.innerWidth;
     }
 
-    const nextScale = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const nextScale = Math.min(window.devicePixelRatio || 1, maxDpr);
     if (nextScale !== scale || !sprite) sprite = paintStarSprite(nextScale);
     scale = nextScale;
     width = window.innerWidth * scale;

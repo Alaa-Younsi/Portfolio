@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   BUDGET_BOUNDS,
   budgetId,
@@ -30,10 +30,45 @@ type Status = "idle" | "sending" | "sent" | "server" | "network";
 
 const FIELD_ORDER: readonly Field[] = ["name", "phone", "budget", "note", "slot"];
 
-const LABEL = "mb-2 block text-xs opacity-80 sm:text-sm";
 const INPUT =
-  "w-full rounded-none border bg-black/70 px-3 py-3 text-base text-fg outline-none transition-colors duration-200 placeholder:text-white/35 focus:border-line sm:px-4";
-const ERROR = "mt-2 text-xs text-glitch-b sm:text-sm";
+  "block w-full rounded-none border bg-black px-4 py-3.5 text-base text-fg outline-none transition-colors duration-200 placeholder:text-white/35 focus:border-line";
+const SUBLABEL = "mb-2.5 text-2xs uppercase tracking-widest opacity-60";
+
+type QuestionProps = {
+  field: Field;
+  /** id of the control the label points at; omit for groups of choices. */
+  htmlFor?: string;
+  label: ReactNode;
+  hint?: ReactNode;
+  aside?: ReactNode;
+  error: string | null;
+  errorId: string;
+  children: ReactNode;
+};
+
+/** One question of the form: a clear label, an optional hint, the answer, the error. */
+function Question({ field, htmlFor, label, hint, aside, error, errorId, children }: QuestionProps) {
+  const Label = htmlFor ? "label" : "p";
+  return (
+    <div data-field={field}>
+      <div className="mb-3 flex items-end justify-between gap-4">
+        <div>
+          <Label {...(htmlFor ? { htmlFor } : {})} className="block text-sm font-semibold">
+            {label}
+          </Label>
+          {hint && <p className="mt-1 text-xs leading-relaxed opacity-60">{hint}</p>}
+        </div>
+        {aside}
+      </div>
+      {children}
+      {error && (
+        <p id={errorId} className="mt-2.5 text-sm text-glitch-b">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Same rules as the server, so the visitor hears about mistakes before sending. */
 function phoneLooksValid(raw: string): boolean {
@@ -50,6 +85,7 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
   const copy = COPY[lang];
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const doneRef = useRef<HTMLDivElement>(null);
   const startedAt = useRef(Date.now());
   const [days] = useState(() => bookableDays(new Date()));
   const timeZone = useMemo(visitorTimeZone, []);
@@ -149,18 +185,67 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
   const offerLabel = copy.offers[offer].label;
   const instant = date && hour !== null ? slotInstant(date, hour) : null;
 
+  // The confirmation replaces a tall form: bring it into view.
+  useEffect(() => {
+    if (status === "sent") doneRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [status]);
+
+  // Labels only change with the language (and the chosen day, for times):
+  // keystrokes in the text fields must not re-format 25 dates.
+  const dayOptions = useMemo(
+    () =>
+      days.map((day) => {
+        const parts = dayParts(lang, day);
+        return {
+          value: day,
+          className: "w-[4.75rem] shrink-0 snap-start",
+          label: (
+            <>
+              <span className="text-2xs uppercase opacity-70">{parts.weekday}</span>
+              <span className="font-display text-xl font-bold leading-tight">{parts.day}</span>
+              <span className="text-2xs opacity-70">{parts.month}</span>
+            </>
+          ),
+        };
+      }),
+    [days, lang],
+  );
+
+  const hourOptions = useMemo(
+    () =>
+      SLOT_HOURS.map((slot) => {
+        const at = slotInstant(date ?? days[0] ?? "2000-01-01", slot);
+        return {
+          value: String(slot),
+          label: (
+            <>
+              <span dir="ltr" className="text-base tabular-nums">
+                {localTime(lang, at)}
+              </span>
+              {!sameAsAlgiers(at) && (
+                <span className="mt-0.5 text-[0.6rem] leading-tight opacity-60">
+                  {COPY[lang].fields.algiersTime(algiersTime(lang, slot))}
+                </span>
+              )}
+            </>
+          ),
+        };
+      }),
+    [date, days, lang],
+  );
+
   if (status === "sent" && instant) {
     return (
-      <div role="status" className="animate-summon py-4 text-center sm:py-8">
+      <div ref={doneRef} role="status" className="animate-summon py-6 text-center sm:py-8">
         <p aria-hidden="true" className="text-3xl">
           ✓
         </p>
-        <h3 className="mt-4 font-display text-[clamp(1.2rem,3vw,1.8rem)] font-bold">
+        <h3 className="mt-4 font-display text-[clamp(1.3rem,3vw,1.8rem)] font-bold">
           <span className="glitch" data-text={copy.successTitle}>
             {copy.successTitle}
           </span>
         </h3>
-        <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed opacity-90 sm:text-base">
+        <p className="mx-auto mt-4 max-w-md text-base leading-relaxed opacity-90">
           {copy.successBody(name.trim().split(" ")[0] ?? name, slotSummary(lang, instant))}
         </p>
         <div className="mx-auto mt-8 max-w-md">
@@ -170,21 +255,14 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
     );
   }
 
-  const showsLocalZone = instant
-    ? !sameAsAlgiers(instant)
-    : days[0]
-      ? !sameAsAlgiers(slotInstant(days[0], 12))
-      : false;
+  const zone = timeZone?.replace(/_/g, " ");
+  const showsLocalZone = zone && days[0] && !sameAsAlgiers(slotInstant(days[0], 12));
   const errorId = (field: Field) => `${id}-${field}-error`;
-  const errorText = (field: Field, message: string): ReactNode =>
-    errors.has(field) ? (
-      <p id={errorId(field)} className={ERROR}>
-        {message}
-      </p>
-    ) : null;
+  const errorFor = (field: Field): string | null => (errors.has(field) ? copy.errors[field] : null);
+  const border = (field: Field) => (errors.has(field) ? "border-glitch-b" : "border-white/50");
 
   return (
-    <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-7 sm:space-y-9">
+    <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-11 sm:space-y-12">
       {/* Honeypot: invisible to people and to assistive tech, irresistible to bots. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
         <label>
@@ -200,16 +278,20 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
         </label>
       </div>
 
-      <div className="grid gap-7 sm:grid-cols-2 sm:gap-5">
-        <div data-field="name">
-          <label htmlFor={`${id}-name`} className={LABEL}>
-            {copy.fields.name}
-          </label>
+      <div className="space-y-11 sm:grid sm:grid-cols-2 sm:items-end sm:gap-6 sm:space-y-0">
+        <Question
+          field="name"
+          htmlFor={`${id}-name`}
+          label={copy.fields.name}
+          error={errorFor("name")}
+          errorId={errorId("name")}
+        >
           <input
             id={`${id}-name`}
             name="name"
             type="text"
             autoComplete="name"
+            enterKeyHint="next"
             maxLength={80}
             required
             placeholder={copy.fields.namePlaceholder}
@@ -220,21 +302,25 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
             }}
             aria-invalid={errors.has("name")}
             aria-describedby={errors.has("name") ? errorId("name") : undefined}
-            className={`${INPUT} ${errors.has("name") ? "border-glitch-b" : "border-white/50"}`}
+            className={`${INPUT} ${border("name")}`}
           />
-          {errorText("name", copy.errors.name)}
-        </div>
+        </Question>
 
-        <div data-field="phone">
-          <label htmlFor={`${id}-phone`} className={LABEL}>
-            {copy.fields.phone}
-          </label>
+        <Question
+          field="phone"
+          htmlFor={`${id}-phone`}
+          label={copy.fields.phone}
+          hint={copy.fields.phoneHint}
+          error={errorFor("phone")}
+          errorId={errorId("phone")}
+        >
           <input
             id={`${id}-phone`}
             name="phone"
             type="tel"
             inputMode="tel"
             autoComplete="tel"
+            enterKeyHint="done"
             dir="ltr"
             maxLength={24}
             required
@@ -245,21 +331,18 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
               clearError("phone");
             }}
             aria-invalid={errors.has("phone")}
-            aria-describedby={`${id}-phone-hint${errors.has("phone") ? ` ${errorId("phone")}` : ""}`}
-            className={`${INPUT} rtl:text-right ${errors.has("phone") ? "border-glitch-b" : "border-white/50"}`}
+            aria-describedby={errors.has("phone") ? errorId("phone") : undefined}
+            className={`${INPUT} rtl:text-right ${border("phone")}`}
           />
-          <p id={`${id}-phone-hint`} className="mt-2 text-2xs opacity-60 sm:text-xs">
-            {copy.fields.phoneHint}
-          </p>
-          {errorText("phone", copy.errors.phone)}
-        </div>
+        </Question>
       </div>
 
-      <div data-field="budget">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <p id={`${id}-budget-label`} className="text-xs opacity-80 sm:text-sm">
-            {copy.fields.budget}
-          </p>
+      <Question
+        field="budget"
+        label={copy.fields.budget}
+        error={errorFor("budget")}
+        errorId={errorId("budget")}
+        aside={
           <ChoiceGroup
             name="currency"
             legend={copy.fields.currency}
@@ -270,10 +353,11 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
               value,
               label: copy.fields.currencies[value],
             }))}
-            className="flex"
-            itemClassName="-ms-px min-w-[2.75rem] px-3 py-1.5 text-center text-xs"
+            className="flex shrink-0"
+            itemClassName="-ms-px min-w-[2.75rem] px-2.5 py-2 text-center text-xs"
           />
-        </div>
+        }
+      >
         <ChoiceGroup
           name="budget"
           legend={copy.fields.budget}
@@ -287,32 +371,25 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
           describedBy={errors.has("budget") ? errorId("budget") : undefined}
           options={BUDGET_BOUNDS[currency].map((_, index) => ({
             value: String(index),
-            className: index === BUDGET_BOUNDS[currency].length - 1 ? "sm:col-span-2" : "",
-            label: (
-              <span className="flex items-center justify-between gap-3">
-                <span dir="auto">{budgetLabel(lang, currency, index)}</span>
-                <span aria-hidden="true" className="flex shrink-0 gap-[3px]">
-                  {BUDGET_BOUNDS[currency].map((__, bar) => (
-                    <span
-                      // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length meter
-                      key={bar}
-                      className={`h-2.5 w-1 bg-current ${bar <= index ? "opacity-90" : "opacity-20"}`}
-                    />
-                  ))}
-                </span>
-              </span>
-            ),
+            label: <span dir="auto">{budgetLabel(lang, currency, index)}</span>,
           }))}
-          className="grid gap-2 sm:grid-cols-2"
-          itemClassName="px-3 py-3 text-sm sm:px-4"
+          className="grid gap-2.5 sm:grid-cols-2"
+          itemClassName="min-h-[3.25rem] px-4 text-[0.95rem]"
         />
-        {errorText("budget", copy.errors.budget)}
-      </div>
+      </Question>
 
-      <div data-field="note">
-        <label htmlFor={`${id}-note`} className={LABEL}>
-          {copy.fields.note} <span className="opacity-60">({copy.fields.optional})</span>
-        </label>
+      <Question
+        field="note"
+        htmlFor={`${id}-note`}
+        label={
+          <>
+            {copy.fields.note}{" "}
+            <span className="font-normal opacity-60">({copy.fields.optional})</span>
+          </>
+        }
+        error={errorFor("note")}
+        errorId={errorId("note")}
+      >
         <textarea
           id={`${id}-note`}
           name="note"
@@ -325,22 +402,21 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
             clearError("note");
           }}
           aria-invalid={errors.has("note")}
-          className={`${INPUT} min-h-[7.5rem] resize-y leading-relaxed ${errors.has("note") ? "border-glitch-b" : "border-white/50"}`}
+          className={`${INPUT} min-h-[8rem] resize-y leading-relaxed ${border("note")}`}
         />
-        <p className="mt-1 text-end text-2xs tabular-nums opacity-50">
-          {note.length} / {NOTE_MAX}
-        </p>
-        {errorText("note", copy.errors.note)}
-      </div>
+      </Question>
 
-      <div data-field="slot">
-        <p className="text-xs opacity-80 sm:text-sm">{copy.fields.meeting}</p>
-        <p className="mt-1 text-2xs opacity-60 sm:text-xs">{copy.fields.meetingHint}</p>
-
+      <Question
+        field="slot"
+        label={copy.fields.meeting}
+        hint={copy.fields.meetingHint}
+        error={errorFor("slot")}
+        errorId={errorId("slot")}
+      >
         <ChoiceGroup
           name="day"
           legend={copy.fields.day}
-          legendClassName="float-start mb-2 mt-5 w-full text-2xs uppercase tracking-widest opacity-60"
+          legendClassName={`${SUBLABEL} float-start w-full`}
           value={date}
           onChange={(value) => {
             setDate(value);
@@ -348,68 +424,36 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
           }}
           invalid={errors.has("slot") && !date}
           describedBy={errors.has("slot") ? errorId("slot") : undefined}
-          options={days.map((day) => {
-            const parts = dayParts(lang, day);
-            return {
-              value: day,
-              className: "w-[4.5rem] shrink-0 snap-start",
-              label: (
-                <>
-                  <span className="text-2xs uppercase opacity-70">{parts.weekday}</span>
-                  <span className="font-display text-lg font-bold leading-tight">{parts.day}</span>
-                  <span className="text-2xs opacity-70">{parts.month}</span>
-                </>
-              ),
-            };
-          })}
-          className="scrollbar-hide -mx-1 flex snap-x gap-2 overflow-x-auto overscroll-x-contain px-1 pb-1 [touch-action:pan-x_pan-y]"
-          itemClassName="items-center px-1 py-2.5 text-center"
+          options={dayOptions}
+          className="scrollbar-hide -mx-1 flex snap-x gap-2.5 overflow-x-auto overscroll-x-contain px-1 pb-1"
+          itemClassName="min-h-[4.75rem] items-center text-center"
         />
 
-        <ChoiceGroup
-          name="hour"
-          legend={copy.fields.time}
-          legendClassName="float-start mb-2 mt-5 w-full text-2xs uppercase tracking-widest opacity-60"
-          value={hour === null ? null : String(hour)}
-          onChange={(value) => {
-            setHour(Number(value) as SlotHour);
-            clearError("slot");
-          }}
-          invalid={errors.has("slot") && hour === null}
-          describedBy={errors.has("slot") ? errorId("slot") : undefined}
-          options={SLOT_HOURS.map((slot) => {
-            const at = slotInstant(date ?? days[0] ?? "2000-01-01", slot);
-            const shifted = !sameAsAlgiers(at);
-            return {
-              value: String(slot),
-              label: (
-                <>
-                  <span dir="ltr" className="text-sm tabular-nums">
-                    {localTime(lang, at)}
-                  </span>
-                  {shifted && (
-                    <span className="mt-0.5 text-[0.6rem] leading-tight opacity-60">
-                      {copy.fields.algiersTime(algiersTime(lang, slot))}
-                    </span>
-                  )}
-                </>
-              ),
-            };
-          })}
-          className="grid grid-cols-4 gap-2 sm:grid-cols-8"
-          itemClassName="items-center px-1 py-2.5 text-center"
-        />
-        {showsLocalZone && timeZone && (
-          <p className="mt-3 text-2xs opacity-60 sm:text-xs">
-            {copy.fields.timeZoneNote(timeZone.replace(/_/g, " "))}
-          </p>
+        <div className="mt-6">
+          <ChoiceGroup
+            name="hour"
+            legend={copy.fields.time}
+            legendClassName={`${SUBLABEL} float-start w-full`}
+            value={hour === null ? null : String(hour)}
+            onChange={(value) => {
+              setHour(Number(value) as SlotHour);
+              clearError("slot");
+            }}
+            invalid={errors.has("slot") && hour === null}
+            describedBy={errors.has("slot") ? errorId("slot") : undefined}
+            options={hourOptions}
+            className="grid grid-cols-4 gap-2.5 sm:grid-cols-8"
+            itemClassName="min-h-[3.25rem] items-center px-1 text-center"
+          />
+        </div>
+        {showsLocalZone && (
+          <p className="mt-3 text-xs opacity-60">{copy.fields.timeZoneNote(zone)}</p>
         )}
-        {errorText("slot", copy.errors.slot)}
-      </div>
+      </Question>
 
-      <div className="space-y-3 pt-2">
+      <div className="space-y-4">
         {(status === "server" || status === "network") && (
-          <p role="alert" className="text-center text-xs text-glitch-b sm:text-sm">
+          <p role="alert" className="text-center text-sm text-glitch-b">
             {status === "server" ? copy.errors.server : copy.errors.network}
           </p>
         )}
@@ -417,7 +461,7 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
           type="submit"
           disabled={status === "sending"}
           aria-busy={status === "sending"}
-          className="flex w-full items-center justify-center gap-3 border border-line bg-fg px-6 py-4 font-display text-sm font-bold text-bg transition-opacity duration-200 hover:opacity-85 disabled:cursor-wait disabled:opacity-70 sm:text-base"
+          className="flex min-h-[3.75rem] w-full items-center justify-center gap-3 border border-line bg-fg px-6 font-display text-base font-bold text-bg transition-opacity duration-200 hover:opacity-85 active:opacity-75 disabled:cursor-wait disabled:opacity-70"
         >
           {status === "sending" ? (
             <span>
@@ -426,9 +470,7 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
             </span>
           ) : (
             <>
-              <span className="glitch" data-text={copy.submit}>
-                {copy.submit}
-              </span>
+              <span>{copy.submit}</span>
               <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
                 →
               </span>

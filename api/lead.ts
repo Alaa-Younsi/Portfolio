@@ -52,7 +52,7 @@ export type BudgetId = keyof typeof BUDGETS;
 /** Bookable meeting hours, in Algiers time. */
 export const SLOT_HOURS = [10, 11, 12, 14, 15, 16, 17, 18] as const;
 /** How many days ahead a meeting can be booked. Today is never bookable. */
-export const BOOKING_WINDOW_DAYS = 21;
+export const BOOKING_WINDOW_DAYS = 14;
 export const MEETING_MINUTES = 30;
 export const NOTE_MAX = 1500;
 

@@ -38,13 +38,22 @@ function initialOffer(): OfferId {
   return isOffer(param) ? param : "ecommerce";
 }
 
-/** The framed step every section of the page sits in. */
-function Step({ label, children }: { label: string; children: ReactNode }) {
+type StepProps = { index: number; title: string; children: ReactNode };
+
+/**
+ * One section of the page. On phones it is open space under a clear heading —
+ * a frame inside the site frame would crowd a 390px screen. From `sm` up it
+ * becomes a white framed panel.
+ */
+function Step({ index, title, children }: StepProps) {
   return (
-    <section className="animate-summon border border-line bg-black/55 p-4 sm:p-7">
-      <h2 className="mb-5 text-xs opacity-80 sm:mb-6 sm:text-sm">
-        <span className="glitch" data-text={`● ${label}`}>
-          ● {label}
+    <section className="sm:border sm:border-line sm:bg-black sm:p-8">
+      <h2 className="mb-6 flex items-baseline gap-3">
+        <span aria-hidden="true" className="text-xs tabular-nums opacity-50">
+          0{index}
+        </span>
+        <span className="font-display text-[1.05rem] font-bold leading-snug sm:text-lg">
+          {title}
         </span>
       </h2>
       {children}
@@ -52,22 +61,27 @@ function Step({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Title and introduction, typed out again each time the language changes. */
+/**
+ * The title types itself out over an invisible copy of the finished line, so
+ * the box never changes size while typing — a growing heading would make the
+ * browser lay out the whole form again on every keystroke.
+ */
 function Intro({ lang }: { lang: Lang }) {
   const copy = COPY[lang];
-  const [title, intro] = useTypingSequence([copy.title, copy.intro], true, 18);
+  const [title] = useTypingSequence([copy.title], true, 22);
 
   return (
-    <header className="py-6 text-center sm:py-10">
-      {title && (
-        <TypedText
-          as="h1"
-          line={title}
-          className="mx-auto block max-w-3xl font-display text-[clamp(1.7rem,5.2vw,3.6rem)] font-bold leading-[1.15] tracking-[-0.03em] [text-wrap:balance] rtl:tracking-normal"
-        />
-      )}
-      <p className="mx-auto mt-5 min-h-[6.5em] max-w-2xl text-[0.9rem] leading-relaxed opacity-90 sm:mt-7 sm:min-h-[5em] sm:text-[clamp(0.9rem,1.25vw,1.05rem)]">
-        {intro && <TypedText line={intro} />}
+    <header className="pb-12 pt-10 text-center sm:pb-14 sm:pt-12">
+      <h1 className="relative mx-auto max-w-3xl font-display text-[clamp(1.75rem,7.2vw,3.6rem)] font-bold leading-[1.15] tracking-[-0.03em] [text-wrap:balance] rtl:tracking-normal">
+        <span aria-hidden="true" className="invisible">
+          {copy.title}
+        </span>
+        <span className="absolute inset-0 [contain:layout_paint]">
+          {title && <TypedText line={title} />}
+        </span>
+      </h1>
+      <p className="mx-auto mt-6 max-w-xl animate-summon text-[0.95rem] leading-relaxed opacity-85 [animation-delay:250ms] sm:mt-7 sm:text-base">
+        {copy.intro}
       </p>
     </header>
   );
@@ -101,20 +115,20 @@ export function Start() {
 
   return (
     <main className="h-full overflow-clip bg-bg text-fg">
-      <StarField fullScreen={false} scene="home" />
+      <StarField fullScreen={false} scene="home" lite />
       <Frame hidden={false} />
 
       {/* Everything scrolls inside the frame; the frame itself never moves. */}
-      <div className="scrollbar-hide fixed inset-x-frame-x inset-y-frame-y z-10 select-text overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
-        <div className="mx-auto w-full max-w-4xl px-4 pb-16 pt-5 sm:px-8 sm:pt-7">
-          <nav className="flex animate-summon items-center justify-between gap-4">
+      <div className="scrollbar-hide fixed inset-x-frame-x inset-y-frame-y z-10 select-text overflow-y-auto overscroll-contain">
+        <div className="mx-auto w-full max-w-3xl px-5 pb-20 pt-5 sm:px-8 sm:pt-7">
+          <nav className="flex items-center justify-between gap-4">
             <a
               href="/"
-              className="font-display text-xs font-bold tracking-[-0.02em] transition-opacity duration-200 hover:opacity-60 sm:text-sm"
+              className="flex min-h-11 items-center gap-2 font-display text-xs font-bold tracking-[-0.02em] transition-opacity duration-200 hover:opacity-60 sm:text-sm"
             >
               <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
                 ←
-              </span>{" "}
+              </span>
               <span className="glitch" data-text={site.name}>
                 {site.name}
               </span>
@@ -137,43 +151,39 @@ export function Start() {
                 ),
               }))}
               className="flex"
-              itemClassName="-ms-px min-w-[3rem] px-3 py-1.5 text-center text-xs sm:min-w-[3.5rem] sm:text-sm"
+              itemClassName="-ms-px min-h-11 min-w-[3rem] px-3 text-center text-xs sm:min-w-[3.5rem] sm:text-sm"
             />
           </nav>
 
           <Intro key={lang} lang={lang} />
 
-          <div className="space-y-4 sm:space-y-6">
-            <Step label={copy.steps.offer}>
+          <div className="space-y-16 sm:space-y-6">
+            <Step index={1} title={copy.steps.offer}>
               <ChoiceGroup
                 name="offer"
                 legend={copy.steps.offer}
                 legendClassName="sr-only"
                 value={offer}
                 onChange={setOffer}
-                options={OFFER_IDS.map((value, index) => ({
+                options={OFFER_IDS.map((value) => ({
                   value,
                   label: (
                     <>
-                      <span className="text-2xs opacity-60">0{index + 1}</span>
-                      <span className="mt-1 font-display text-[0.8rem] font-bold leading-snug sm:text-sm">
+                      <span className="font-display text-[0.95rem] font-bold leading-snug">
                         {copy.offers[value].label}
+                      </span>
+                      <span className="mt-1.5 text-xs leading-relaxed opacity-70">
+                        {copy.offers[value].pitch}
                       </span>
                     </>
                   ),
                 }))}
-                className="grid grid-cols-2 gap-2 lg:grid-cols-4"
-                itemClassName="min-h-[4.75rem] justify-between px-3 py-3 sm:px-4"
+                className="grid gap-2.5 sm:grid-cols-2"
+                itemClassName="min-h-[5rem] px-4 py-3.5"
               />
-              <p
-                key={`${lang}-${offer}`}
-                className="mt-4 animate-summon text-sm leading-relaxed opacity-80"
-              >
-                {copy.offers[offer].pitch}
-              </p>
             </Step>
 
-            <Step label={copy.steps.video}>
+            <Step index={2} title={copy.steps.video}>
               <PresentationVideo
                 offer={offer}
                 offerLabel={copy.offers[offer].label}
@@ -181,16 +191,16 @@ export function Start() {
               />
             </Step>
 
-            <Step label={copy.steps.showcase}>
+            <Step index={3} title={copy.steps.showcase}>
               <Showcase offer={offer} emptyLabel={copy.showcaseEmpty} visitLabel={copy.visit} />
             </Step>
 
-            <Step label={copy.steps.details}>
+            <Step index={4} title={copy.steps.details}>
               <BriefForm lang={lang} offer={offer} />
             </Step>
           </div>
 
-          <p dir="ltr" className="mt-10 text-center text-2xs opacity-50">
+          <p dir="ltr" className="mt-14 text-center text-2xs opacity-50">
             © {new Date().getFullYear()} {site.name}
           </p>
         </div>

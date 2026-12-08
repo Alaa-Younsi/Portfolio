@@ -109,7 +109,7 @@ export const budgetId = (currency: Currency, tier: number): string => `${currenc
 export const SLOT_HOURS = [10, 11, 12, 14, 15, 16, 17, 18] as const;
 export type SlotHour = (typeof SLOT_HOURS)[number];
 /** How many days ahead a meeting can be booked, starting tomorrow. */
-export const BOOKING_WINDOW_DAYS = 21;
+export const BOOKING_WINDOW_DAYS = 14;
 export const NOTE_MAX = 1500;
 
 export const WHATSAPP = { number: "213696281500", display: "+213 696 28 15 00" } as const;
@@ -173,10 +173,10 @@ export const COPY: Record<Lang, Copy> = {
     intro:
       "Hello, I'm Alaa, a certified developer with over 5 years of experience. I build all kinds of custom websites, platforms & software. Tell me more about your project!",
     steps: {
-      offer: "01 — What are we building?",
-      video: "02 — Presentation",
-      showcase: "03 — Websites I built in this field",
-      details: "04 — Your project",
+      offer: "What are we building?",
+      video: "Presentation",
+      showcase: "Websites I built in this field",
+      details: "Your project",
     },
     offers: {
       ecommerce: {
@@ -247,10 +247,10 @@ export const COPY: Record<Lang, Copy> = {
     intro:
       "Bonjour, je suis Alaa, développeur certifié avec plus de 5 ans d'expérience. Je conçois toutes sortes de sites web, plateformes et logiciels sur mesure. Parlez-moi de votre projet !",
     steps: {
-      offer: "01 — Que construisons-nous ?",
-      video: "02 — Présentation",
-      showcase: "03 — Sites réalisés dans ce domaine",
-      details: "04 — Votre projet",
+      offer: "Que construisons-nous ?",
+      video: "Présentation",
+      showcase: "Sites réalisés dans ce domaine",
+      details: "Votre projet",
     },
     offers: {
       ecommerce: {
@@ -326,10 +326,10 @@ export const COPY: Record<Lang, Copy> = {
     intro:
       "مرحبًا، أنا علاء، مطوّر معتمد بخبرة تفوق 5 سنوات. أصمّم وأطوّر جميع أنواع المواقع والمنصّات والبرمجيات حسب الطلب. حدّثني أكثر عن مشروعك!",
     steps: {
-      offer: "01 — ماذا سنبني؟",
-      video: "02 — العرض",
-      showcase: "03 — مواقع أنجزتها في هذا المجال",
-      details: "04 — مشروعك",
+      offer: "ماذا سنبني؟",
+      video: "العرض",
+      showcase: "مواقع أنجزتها في هذا المجال",
+      details: "مشروعك",
     },
     offers: {
       ecommerce: {

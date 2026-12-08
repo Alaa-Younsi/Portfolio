@@ -15,21 +15,20 @@ export function Showcase({ offer, emptyLabel, visitLabel }: ShowcaseProps) {
   }
 
   return (
-    <ul key={offer} className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-      {items.map((item, index) => {
+    <ul
+      key={offer}
+      className="scrollbar-hide -mx-5 flex animate-fadeIn snap-x gap-2.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-3 sm:overflow-visible sm:px-0"
+    >
+      {items.map((item) => {
         const logo = SHOWCASE_LOGOS[item.title];
         return (
-          <li
-            key={item.url}
-            className="animate-summon"
-            style={{ animationDelay: `${index * 45}ms` }}
-          >
+          <li key={item.url} className="w-[10.5rem] shrink-0 snap-start sm:w-auto">
             <a
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={visitLabel(item.title)}
-              className="group flex h-full min-h-[5.5rem] flex-col justify-between gap-3 border border-white/35 p-3 transition-[background-color,color,border-color] duration-200 hover:border-line hover:bg-fg hover:text-bg sm:min-h-[6.5rem] sm:p-4"
+              className="group flex h-full min-h-[6.5rem] flex-col justify-between gap-3 border border-white/35 bg-black p-3 transition-[background-color,color,border-color] duration-200 hover:border-line hover:bg-fg hover:text-bg sm:min-h-[6.5rem] sm:p-4"
             >
               {logo ? (
                 <img

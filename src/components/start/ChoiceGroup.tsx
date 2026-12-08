@@ -25,7 +25,7 @@ type ChoiceGroupProps<T extends string> = {
 
 /** Unselected options are a dimmer frame; the selected one is the white frame, inverted. */
 const BOX =
-  "flex h-full w-full cursor-pointer select-none flex-col justify-center border transition-[background-color,color,border-color] duration-200 hover:border-line peer-checked:border-line peer-checked:bg-fg peer-checked:text-bg peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-fg";
+  "flex h-full w-full cursor-pointer select-none flex-col justify-center border bg-black transition-[background-color,color,border-color] duration-200 hover:border-line peer-checked:border-line peer-checked:bg-fg peer-checked:text-bg peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-fg";
 
 /**
  * A row of framed options backed by real radio inputs, so arrow keys, form
