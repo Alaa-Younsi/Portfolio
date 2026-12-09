@@ -17,7 +17,7 @@ export function Showcase({ offer, emptyLabel, visitLabel }: ShowcaseProps) {
   return (
     <ul
       key={offer}
-      className="scrollbar-hide -mx-5 flex animate-fadeIn snap-x gap-2.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-3 sm:overflow-visible sm:px-0"
+      className="scrollbar-hide -mx-5 flex animate-fadeIn snap-x gap-2.5 overflow-x-auto overscroll-x-contain scroll-px-5 px-5 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-3 sm:overflow-visible sm:px-0"
     >
       {items.map((item) => {
         const logo = SHOWCASE_LOGOS[item.title];

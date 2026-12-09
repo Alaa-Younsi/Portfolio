@@ -36,20 +36,18 @@ export const OFFER_VIDEOS: Record<OfferId, { src: string | null; poster: string 
 
 /** Titles from `src/data/projects.ts` shown under each offer, in this order. */
 const SHOWCASE_TITLES: Record<OfferId, readonly string[]> = {
-  ecommerce: ["Northernwest", "Kindo", "Jazym", "Laroche"],
+  ecommerce: ["Laroche", "Kindo", "Apoteca", "Qays", "Norlyn Coffee", "GSM Auto"],
   vitrine: [
-    "GSM Auto",
-    "Veltron",
-    "The Driver",
-    "Norlyn Coffee",
-    "HIS & HVAC",
-    "Amana Partners",
-    "Afia Export",
     "Arcada",
-    "Mat Enseigne",
+    "Engineering Studio",
+    "The Algerian Institute",
+    "SOS Plombrie",
+    "Group Cam",
+    "The Driver",
+    "MAT Enseigne",
   ],
-  software: [],
-  platform: [],
+  software: ["Hotel Nelson"],
+  platform: ["Bab Dzira"],
 };
 
 export type ShowcaseItem = Project & { readonly domain: string };
@@ -167,7 +165,7 @@ export type Copy = {
 export const COPY: Record<Lang, Copy> = {
   en: {
     documentTitle: "Let's build your website — Alaa Younsi",
-    back: "Portfolio",
+    back: "Home",
     languageLegend: "Language",
     title: "Let's build your unique website",
     intro:
@@ -241,7 +239,7 @@ export const COPY: Record<Lang, Copy> = {
 
   fr: {
     documentTitle: "Construisons votre site — Alaa Younsi",
-    back: "Portfolio",
+    back: "Accueil",
     languageLegend: "Langue",
     title: "Construisons votre site web unique",
     intro:
@@ -320,7 +318,7 @@ export const COPY: Record<Lang, Copy> = {
 
   ar: {
     documentTitle: "لنبنِ موقعك — علاء يونسي",
-    back: "الأعمال",
+    back: "الرئيسية",
     languageLegend: "اللغة",
     title: "لنبنِ موقعك الإلكتروني الفريد",
     intro:

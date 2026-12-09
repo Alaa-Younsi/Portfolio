@@ -51,7 +51,7 @@ export function ChoiceGroup<T extends string>({
           <label
             key={option.value}
             lang={option.lang}
-            className={`block ${option.className ?? ""}`}
+            className={`relative block ${option.className ?? ""}`}
           >
             <input
               type="radio"

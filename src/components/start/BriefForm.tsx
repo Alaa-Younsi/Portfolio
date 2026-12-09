@@ -51,7 +51,7 @@ function Question({ field, htmlFor, label, hint, aside, error, errorId, children
   const Label = htmlFor ? "label" : "p";
   return (
     <div data-field={field}>
-      <div className="mb-3 flex items-end justify-between gap-4">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div>
           <Label {...(htmlFor ? { htmlFor } : {})} className="block text-sm font-semibold">
             {label}
@@ -262,9 +262,17 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
   const border = (field: Field) => (errors.has(field) ? "border-glitch-b" : "border-white/50");
 
   return (
-    <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-11 sm:space-y-12">
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={onSubmit}
+      className="relative space-y-11 sm:space-y-12"
+    >
       {/* Honeypot: invisible to people and to assistive tech, irresistible to bots. */}
-      <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute start-0 top-0 h-px w-px overflow-hidden opacity-0"
+      >
         <label>
           Website
           <input
@@ -425,7 +433,7 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
           invalid={errors.has("slot") && !date}
           describedBy={errors.has("slot") ? errorId("slot") : undefined}
           options={dayOptions}
-          className="scrollbar-hide -mx-1 flex snap-x gap-2.5 overflow-x-auto overscroll-x-contain px-1 pb-1"
+          className="scrollbar-hide -mx-1 flex snap-x gap-2.5 overflow-x-auto overscroll-x-contain scroll-px-1 px-1 pb-1"
           itemClassName="min-h-[4.75rem] items-center text-center"
         />
 

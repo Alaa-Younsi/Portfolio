@@ -3,6 +3,7 @@ import { Frame } from "@/components/Frame";
 import { StarField } from "@/components/StarField";
 import { BriefForm } from "@/components/start/BriefForm";
 import { ChoiceGroup } from "@/components/start/ChoiceGroup";
+import { LanguageSwitch } from "@/components/start/LanguageSwitch";
 import { PresentationVideo } from "@/components/start/PresentationVideo";
 import { Showcase } from "@/components/start/Showcase";
 import { TypedText } from "@/components/TypedText";
@@ -119,40 +120,20 @@ export function Start() {
       <Frame hidden={false} />
 
       {/* Everything scrolls inside the frame; the frame itself never moves. */}
-      <div className="scrollbar-hide fixed inset-x-frame-x inset-y-frame-y z-10 select-text overflow-y-auto overscroll-contain">
+      <div className="scrollbar-hide fixed inset-x-frame-x inset-y-frame-y z-10 select-text overflow-y-auto overflow-x-hidden overscroll-contain">
         <div className="mx-auto w-full max-w-3xl px-5 pb-20 pt-5 sm:px-8 sm:pt-7">
           <nav className="flex items-center justify-between gap-4">
+            {/* The portfolio's own Home button, sized to line up with the language switch. */}
             <a
               href="/"
-              className="flex min-h-11 items-center gap-2 font-display text-xs font-bold tracking-[-0.02em] transition-opacity duration-200 hover:opacity-60 sm:text-sm"
+              className="flex h-[2.875rem] min-w-[4.5rem] items-center justify-center border border-line px-4 text-xs font-normal tracking-wide text-fg transition-opacity duration-200 hover:opacity-60 sm:text-sm"
             >
-              <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
-                ←
-              </span>
-              <span className="glitch" data-text={site.name}>
-                {site.name}
+              <span className="glitch" data-text={copy.back}>
+                {copy.back}
               </span>
             </a>
 
-            <ChoiceGroup
-              name="lang"
-              legend={copy.languageLegend}
-              legendClassName="sr-only"
-              value={lang}
-              onChange={setLang}
-              options={LANGS.map((value) => ({
-                value,
-                lang: value,
-                label: (
-                  <>
-                    <span aria-hidden="true">{LANG_META[value].label}</span>
-                    <span className="sr-only">{LANG_META[value].name}</span>
-                  </>
-                ),
-              }))}
-              className="flex"
-              itemClassName="-ms-px min-h-11 min-w-[3rem] px-3 text-center text-xs sm:min-w-[3.5rem] sm:text-sm"
-            />
+            <LanguageSwitch value={lang} onChange={setLang} legend={copy.languageLegend} />
           </nav>
 
           <Intro key={lang} lang={lang} />

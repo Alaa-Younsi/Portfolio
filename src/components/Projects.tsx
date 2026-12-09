@@ -22,7 +22,7 @@ export function Projects({ active }: ProjectsProps) {
   return (
     <section
       aria-labelledby="projects-heading"
-      className="absolute right-content-x top-section-top z-30 max-w-[min(90vw,40rem)] overflow-hidden text-right text-fg [max-height:calc(100dvh-var(--section-top)-var(--frame-y))] [touch-action:pan-y]"
+      className="absolute right-content-x top-section-top z-30 max-w-[min(90vw,50rem)] overflow-hidden text-right text-fg [max-height:calc(100dvh-var(--section-top)-var(--frame-y))] [touch-action:pan-y]"
     >
       <TypedText
         as="h2"
