@@ -1,0 +1,104 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import type { Lang } from "@/data/brief";
+
+/**
+ * Cloudflare Turnstile, the privacy-friendly CAPTCHA. Off until
+ * `VITE_TURNSTILE_SITE_KEY` is set at build time (the API then also needs
+ * `TURNSTILE_SECRET_KEY`). Rendered "interaction-only": almost every visitor
+ * never sees it, and it only asks for a click when Cloudflare is unsure.
+ */
+const SITE_KEY: string = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "";
+export const TURNSTILE_ENABLED = SITE_KEY !== "";
+
+const SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+
+type TurnstileApi = {
+  render: (el: HTMLElement, options: Record<string, unknown>) => string;
+  getResponse: (id: string) => string | undefined;
+  reset: (id: string) => void;
+  remove: (id: string) => void;
+};
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi;
+  }
+}
+
+let loading: Promise<TurnstileApi> | null = null;
+function loadTurnstile(): Promise<TurnstileApi> {
+  loading ??= new Promise<TurnstileApi>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = SCRIPT;
+    script.async = true;
+    script.onload = () =>
+      window.turnstile ? resolve(window.turnstile) : reject(new Error("turnstile"));
+    script.onerror = () => {
+      loading = null;
+      reject(new Error("turnstile"));
+    };
+    document.head.append(script);
+  });
+  return loading;
+}
+
+export type TurnstileHandle = { token: () => string; reset: () => void };
+
+export const Turnstile = forwardRef<TurnstileHandle, { lang: Lang }>(function Turnstile(
+  { lang },
+  ref,
+) {
+  const box = useRef<HTMLDivElement>(null);
+  const widget = useRef<string | null>(null);
+  const api = useRef<TurnstileApi | null>(null);
+
+  useImperativeHandle(ref, () => ({
+    token: () => (widget.current && api.current?.getResponse(widget.current)) || "",
+    reset: () => {
+      if (widget.current) api.current?.reset(widget.current);
+    },
+  }));
+
+  useEffect(() => {
+    const el = box.current;
+    if (!TURNSTILE_ENABLED || !el) return;
+    let cancelled = false;
+    const mount = async () => {
+      try {
+        const turnstile = await loadTurnstile();
+        if (cancelled) return;
+        api.current = turnstile;
+        widget.current = turnstile.render(el, {
+          sitekey: SITE_KEY,
+          theme: "dark",
+          appearance: "interaction-only",
+          language: lang,
+          action: "brief",
+        });
+      } catch {
+        // Blocked by an extension or offline: the server answers 403 and the
+        // visitor still has the WhatsApp button.
+      }
+    };
+    // Load only once the form is close: the script never competes with the
+    // intro and the video for a phone's bandwidth.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        void mount();
+      },
+      { rootMargin: "800px 0px" },
+    );
+    observer.observe(el);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+      if (widget.current) api.current?.remove(widget.current);
+      widget.current = null;
+    };
+  }, [lang]);
+
+  if (!TURNSTILE_ENABLED) return null;
+  return <div ref={box} className="flex justify-center empty:hidden" />;
+});

@@ -23,10 +23,11 @@ import {
   visitorTimeZone,
 } from "@/lib/booking";
 import { ChoiceGroup } from "./ChoiceGroup";
+import { TURNSTILE_ENABLED, Turnstile, type TurnstileHandle } from "./Turnstile";
 import { WhatsAppButton } from "./WhatsAppButton";
 
 type Field = "name" | "phone" | "budget" | "slot" | "note";
-type Status = "idle" | "sending" | "sent" | "server" | "network";
+type Status = "idle" | "sending" | "sent" | "server" | "network" | "captcha";
 
 const FIELD_ORDER: readonly Field[] = ["name", "phone", "budget", "note", "slot"];
 
@@ -86,7 +87,8 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
-  const startedAt = useRef(Date.now());
+  const startedAt = useRef(performance.now());
+  const turnstile = useRef<TurnstileHandle>(null);
   const [days] = useState(() => bookableDays(new Date()));
   const timeZone = useMemo(visitorTimeZone, []);
 
@@ -153,13 +155,19 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
           date,
           hour,
           timeZone,
-          website: honeypot,
-          startedAt: startedAt.current,
+          hp: honeypot,
+          elapsed: Math.round(performance.now() - startedAt.current),
+          turnstile: turnstile.current?.token() ?? "",
         }),
       });
 
       if (response.ok) {
         setStatus("sent");
+        return;
+      }
+      if (response.status === 403 && TURNSTILE_ENABLED) {
+        turnstile.current?.reset();
+        setStatus("captcha");
         return;
       }
       if (response.status === 400) {
@@ -274,10 +282,10 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
         className="pointer-events-none absolute start-0 top-0 h-px w-px overflow-hidden opacity-0"
       >
         <label>
-          Website
+          Leave empty
           <input
             type="text"
-            name="website"
+            name="hp_contact_ref"
             tabIndex={-1}
             autoComplete="off"
             value={honeypot}
@@ -460,9 +468,14 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
       </Question>
 
       <div className="space-y-4">
-        {(status === "server" || status === "network") && (
+        <Turnstile ref={turnstile} lang={lang} />
+        {(status === "server" || status === "network" || status === "captcha") && (
           <p role="alert" className="text-center text-sm text-glitch-b">
-            {status === "server" ? copy.errors.server : copy.errors.network}
+            {status === "captcha"
+              ? copy.errors.captcha
+              : status === "server"
+                ? copy.errors.server
+                : copy.errors.network}
           </p>
         )}
         <button

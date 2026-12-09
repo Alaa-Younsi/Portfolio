@@ -8,6 +8,7 @@ import {
   normalizePhone,
   OFFERS,
   POST,
+  rateLimited,
   SLOT_HOURS,
   validateLead,
 } from "./lead";
@@ -25,8 +26,8 @@ const valid = {
   date: "2026-12-10",
   hour: 15,
   timeZone: "Europe/Paris",
-  website: "",
-  startedAt: NOW.getTime() - 60_000,
+  hp: "",
+  elapsed: 60_000,
 };
 
 describe("the page and the server agree", () => {
@@ -86,10 +87,23 @@ describe("validateLead", () => {
     });
   });
 
-  it("flags the honeypot and inhumanly fast submissions as spam", () => {
-    expect(validateLead({ ...valid, website: "x" }, NOW)).toMatchObject({ spam: true });
-    expect(validateLead({ ...valid, startedAt: NOW.getTime() - 500 }, NOW)).toMatchObject({
-      spam: true,
+  it("drops a filled honeypot but only flags a fast submission", () => {
+    expect(validateLead({ ...valid, hp: "x" }, NOW)).toMatchObject({ spam: true });
+    expect(validateLead({ ...valid, elapsed: 500 }, NOW)).toMatchObject({
+      spam: false,
+      rushed: true,
+    });
+    expect(validateLead(valid, NOW)).toMatchObject({ spam: false, rushed: false });
+  });
+
+  it("ignores an autofilled legacy `website` field and a skewed client clock", () => {
+    const legacy = { ...valid, hp: undefined, elapsed: undefined, website: "https://me.example" };
+    // A phone whose clock runs 5 minutes ahead of the server.
+    const skewed = { ...legacy, startedAt: NOW.getTime() + 5 * 60_000 - 40_000 };
+    expect(validateLead(skewed, NOW)).toMatchObject({ spam: false, rushed: true });
+    expect(validateLead({ ...legacy, startedAt: NOW.getTime() - 40_000 }, NOW)).toMatchObject({
+      spam: false,
+      rushed: false,
     });
   });
 });
@@ -120,10 +134,11 @@ describe("POST /api/lead", () => {
     vi.useRealTimers();
   });
 
-  const request = (body: unknown) =>
+  let ip = 0;
+  const request = (body: unknown, headers: Record<string, string> = {}) =>
     new Request("http://localhost/api/lead", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-real-ip": `10.0.0.${++ip}`, ...headers },
       body: JSON.stringify(body),
     });
 
@@ -141,6 +156,61 @@ describe("POST /api/lead", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.resend.com/emails");
     expect(JSON.parse(String(init.body))).toMatchObject({ to: ["inbox@example.com"] });
+  });
+
+  it("flags a rushed brief in the subject instead of dropping it", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("LEAD_TO_EMAIL", "inbox@example.com");
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await POST(request({ ...valid, elapsed: 800 }));
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).subject).toMatch(/^\[check: sent in under 3 s\] /);
+  });
+
+  it("silently drops a filled honeypot", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("LEAD_TO_EMAIL", "inbox@example.com");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await POST(request({ ...valid, hp: "https://spam.example" }));
+    expect(response.status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses posts from another site", async () => {
+    const response = await POST(request(valid, { origin: "https://evil.example" }));
+    expect(response.status).toBe(403);
+  });
+
+  it("requires a valid Turnstile token once a secret is set", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    vi.stubEnv("TURNSTILE_SECRET_KEY", "secret");
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("LEAD_TO_EMAIL", "inbox@example.com");
+    const fetchMock = vi.fn(async (url: string) =>
+      url.includes("turnstile")
+        ? new Response(JSON.stringify({ success: url !== "" }), { status: 200 })
+        : new Response("{}", { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect((await POST(request(valid))).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    expect((await POST(request({ ...valid, turnstile: "token" }))).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("rate-limits a burst from one address", () => {
+    const at = NOW.getTime();
+    const results = Array.from({ length: 7 }, (_, i) => rateLimited("192.0.2.7", at + i));
+    expect(results).toEqual([false, false, false, false, false, true, true]);
+    expect(rateLimited("192.0.2.7", at + 11 * 60_000)).toBe(false);
   });
 
   it("answers 400 with the invalid fields", async () => {

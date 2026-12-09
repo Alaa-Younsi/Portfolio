@@ -143,6 +143,7 @@ export type Copy = {
     note: string;
     server: string;
     network: string;
+    captcha: string;
   };
   submit: string;
   sending: string;
@@ -216,6 +217,7 @@ export const COPY: Record<Lang, Copy> = {
       note: "Your note is too long.",
       server: "Something went wrong on my side. Please try again, or message me on WhatsApp.",
       network: "Connection problem. Check your internet and try again.",
+      captcha: "Quick security check didn't pass. Please wait a second and send again.",
     },
     submit: "Send my request",
     sending: "Sending",
@@ -295,6 +297,7 @@ export const COPY: Record<Lang, Copy> = {
       server:
         "Un problème est survenu de mon côté. Réessayez, ou écrivez-moi directement sur WhatsApp.",
       network: "Problème de connexion. Vérifiez votre internet et réessayez.",
+      captcha: "La vérification de sécurité n'a pas abouti. Patientez une seconde et renvoyez.",
     },
     submit: "Envoyer ma demande",
     sending: "Envoi",
@@ -368,6 +371,7 @@ export const COPY: Record<Lang, Copy> = {
       note: "ملاحظتك طويلة جدًا.",
       server: "حدث خطأ من جهتي. حاول مرة أخرى، أو راسلني مباشرة على واتساب.",
       network: "مشكلة في الاتصال. تحقّق من الإنترنت وحاول مجددًا.",
+      captcha: "لم ينجح التحقق الأمني. انتظر لحظة وأعد الإرسال.",
     },
     submit: "أرسل طلبي",
     sending: "جارٍ الإرسال",

@@ -16,6 +16,12 @@
  *   LEAD_FROM_EMAIL  optional — a sender on a domain verified in Resend;
  *                    defaults to Resend's shared test sender
  *   LEAD_DRY_RUN=1   optional — validate and answer 200 without sending (local testing)
+ *   TURNSTILE_SECRET_KEY optional — Cloudflare Turnstile secret; when set, every
+ *                    brief must carry a valid Turnstile token (pair it with
+ *                    VITE_TURNSTILE_SITE_KEY for the widget on the page)
+ *
+ * GET /api/lead answers { configured, dryRun, captcha } so a deployment can be
+ * checked without sending anything. It never reveals a value, only whether it is set.
  */
 
 export const LANGS = ["en", "fr", "ar"] as const;
@@ -81,7 +87,7 @@ export type Lead = {
 export type LeadField = "lang" | "offer" | "name" | "phone" | "budget" | "note" | "slot";
 
 export type Validation =
-  | { ok: true; lead: Lead; spam: boolean }
+  | { ok: true; lead: Lead; spam: boolean; rushed: boolean }
   | { ok: false; errors: LeadField[] };
 
 const has = <T extends object>(record: T, key: unknown): key is keyof T =>
@@ -166,14 +172,24 @@ export function validateLead(input: unknown, now: Date = new Date()): Validation
     return { ok: false, errors };
   }
 
-  // Honeypot filled, or the form was submitted inhumanly fast: answer as if it
-  // worked so the bot learns nothing, but never send it.
-  const startedAt = typeof body.startedAt === "number" ? body.startedAt : 0;
-  const spam = str(body.website) !== "" || now.getTime() - startedAt < MIN_FILL_MS;
+  // A filled honeypot is a bot: answer as if it worked so it learns nothing,
+  // but never send it. Speed is only a hint — a real person with autofill can
+  // be quick — so a rushed brief is still delivered, flagged in the subject.
+  // `elapsed` is measured on the visitor's own clock, so a phone whose clock
+  // is off by minutes can't make a real brief look rushed.
+  const spam = str(body.hp) !== "";
+  const elapsed =
+    typeof body.elapsed === "number"
+      ? body.elapsed
+      : typeof body.startedAt === "number"
+        ? now.getTime() - body.startedAt
+        : Number.POSITIVE_INFINITY;
+  const rushed = !(elapsed >= MIN_FILL_MS);
 
   return {
     ok: true,
     spam,
+    rushed,
     lead: {
       lang,
       offer,
@@ -352,10 +368,71 @@ const json = (status: number, body: Record<string, unknown>): Response =>
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
 
+/* Best-effort burst limit. Instances are short-lived and not shared, so this
+ * only blunts a single client hammering one instance; the real wall is the
+ * Turnstile check below plus the Cloudflare / Vercel firewall rules. */
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const RATE_MAX = 5;
+const hits = new Map<string, number[]>();
+
+export function rateLimited(ip: string, now: number = Date.now()): boolean {
+  const recent = (hits.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+  recent.push(now);
+  hits.set(ip, recent);
+  if (hits.size > 5000) hits.clear();
+  return recent.length > RATE_MAX;
+}
+
+const clientIp = (request: Request): string =>
+  request.headers.get("cf-connecting-ip") ??
+  request.headers.get("x-real-ip") ??
+  request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+  "unknown";
+
+/** A browser always sends Origin on a fetch POST; it must be this site. */
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === new URL(request.url).host;
+  } catch {
+    return false;
+  }
+}
+
+async function turnstileOk(token: unknown, ip: string, secret: string): Promise<boolean> {
+  if (typeof token !== "string" || token.length === 0 || token.length > 2048) return false;
+  const form = new URLSearchParams({ secret, response: token });
+  if (ip !== "unknown") form.set("remoteip", ip);
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: form,
+    });
+    const outcome = (await response.json()) as { success?: boolean };
+    return outcome.success === true;
+  } catch {
+    return false;
+  }
+}
+
+export function GET(): Response {
+  return json(200, {
+    configured: Boolean(process.env.RESEND_API_KEY && process.env.LEAD_TO_EMAIL),
+    customSender: Boolean(process.env.LEAD_FROM_EMAIL),
+    dryRun: process.env.LEAD_DRY_RUN === "1",
+    captcha: Boolean(process.env.TURNSTILE_SECRET_KEY),
+  });
+}
+
 export async function POST(request: Request): Promise<Response> {
+  if (!sameOrigin(request)) return json(403, { ok: false, error: "forbidden" });
   if (!(request.headers.get("content-type") ?? "").includes("application/json")) {
     return json(415, { ok: false, error: "unsupported_media_type" });
   }
+
+  const ip = clientIp(request);
+  if (rateLimited(ip)) return json(429, { ok: false, error: "rate_limited" });
 
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) return json(413, { ok: false, error: "too_large" });
@@ -369,7 +446,18 @@ export async function POST(request: Request): Promise<Response> {
 
   const result = validateLead(input);
   if (!result.ok) return json(400, { ok: false, error: "invalid", fields: result.errors });
-  if (result.spam || process.env.LEAD_DRY_RUN === "1") return json(200, { ok: true });
+
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (secret) {
+    const token = (input as Record<string, unknown>).turnstile;
+    if (!(await turnstileOk(token, ip, secret))) return json(403, { ok: false, error: "captcha" });
+  }
+
+  if (result.spam) return json(200, { ok: true });
+  if (process.env.LEAD_DRY_RUN === "1") {
+    console.warn("[lead] LEAD_DRY_RUN is on: the brief was validated but not emailed");
+    return json(200, { ok: true, dryRun: true });
+  }
 
   const apiKey = process.env.RESEND_API_KEY;
   const to = process.env.LEAD_TO_EMAIL;
@@ -384,8 +472,11 @@ export async function POST(request: Request): Promise<Response> {
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       from: process.env.LEAD_FROM_EMAIL || "Portfolio Leads <onboarding@resend.dev>",
-      to: [to],
-      subject: email.subject,
+      to: to
+        .split(",")
+        .map((address) => address.trim())
+        .filter(Boolean),
+      subject: result.rushed ? `[check: sent in under 3 s] ${email.subject}` : email.subject,
       html: email.html,
       text: email.text,
     }),
