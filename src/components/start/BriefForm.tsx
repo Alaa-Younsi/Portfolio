@@ -24,7 +24,7 @@ import {
   slotSummary,
   visitorTimeZone,
 } from "@/lib/booking";
-import { trackPixel } from "@/lib/pixel";
+import { startPixel, trackPixel } from "@/lib/pixel";
 import { ChoiceGroup } from "./ChoiceGroup";
 import { TURNSTILE_ENABLED, Turnstile, type TurnstileHandle } from "./Turnstile";
 import { WhatsAppButton } from "./WhatsAppButton";
@@ -186,6 +186,9 @@ export function BriefForm({ lang, offer, adConsent }: BriefFormProps) {
 
       if (response.ok) {
         setStatus("sent");
+        // Consented but sent before the pixel's idle start: start it now (it
+        // queues the event until Meta's script arrives).
+        if (adConsent) startPixel();
         trackPixel(
           "Lead",
           { content_category: offer, content_name: COPY.en.offers[offer].label },

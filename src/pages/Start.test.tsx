@@ -147,6 +147,19 @@ describe("Start", () => {
     expect(await screen.findByRole("region", { name: "Cookies" })).toBeInTheDocument();
   });
 
+  it("treats Global Privacy Control as a refusal, without asking", async () => {
+    window.sessionStorage.setItem("visitor-country", "US");
+    Object.defineProperty(navigator, "globalPrivacyControl", { value: true, configurable: true });
+    try {
+      render(<Start />);
+      await act(async () => {});
+      expect(screen.queryByRole("region", { name: "Cookies" })).not.toBeInTheDocument();
+      expect(window.fbq).toBeUndefined();
+    } finally {
+      Reflect.deleteProperty(navigator, "globalPrivacyControl");
+    }
+  });
+
   it("does not show the banner in Algeria", async () => {
     render(<Start />);
     await act(async () => {});

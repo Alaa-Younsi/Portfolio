@@ -178,6 +178,12 @@ export const LEGAL_COPY: Record<Lang, LegalCopy> = {
             ],
           },
           {
+            heading: "No sale of data, and Global Privacy Control",
+            paragraphs: [
+              "Your personal data is never sold. Sharing with Meta for advertising measurement only happens with your consent where the law requires it, and never if your browser sends the Global Privacy Control signal, which is treated as a refusal.",
+            ],
+          },
+          {
             heading: "Security",
             paragraphs: [
               "The website is served only over HTTPS, the form is checked on the server, and access to requests is limited to Alaa Younsi.",
@@ -191,7 +197,7 @@ export const LEGAL_COPY: Record<Lang, LegalCopy> = {
           {
             paragraphs: [
               "The website itself only remembers your language and your cookie choice. On the booking page, the Meta pixel can add advertising cookies.",
-              "Visitors outside Algeria are asked first: Meta's cookies are only set if you click Accept, and refusing changes nothing else on the page. In Algeria, the Meta pixel is active on the booking page; you can block it with your browser's settings or an ad blocker.",
+              "Visitors outside Algeria are asked first: Meta's cookies are only set if you click Accept, and refusing changes nothing else on the page. In Algeria, the Meta pixel is active on the booking page; you can block it with your browser's settings or an ad blocker. Wherever you are, if your browser sends the Global Privacy Control signal, the Meta pixel is never loaded.",
               "Meta may also use cookies on its own domains, as described in Meta's privacy policy.",
             ],
           },
@@ -375,6 +381,12 @@ export const LEGAL_COPY: Record<Lang, LegalCopy> = {
             ],
           },
           {
+            heading: "Aucune vente de données, et Global Privacy Control",
+            paragraphs: [
+              "Vos données personnelles ne sont jamais vendues. Le partage avec Meta pour la mesure publicitaire n'a lieu qu'avec votre consentement lorsque la loi l'exige, et jamais si votre navigateur envoie le signal Global Privacy Control, traité comme un refus.",
+            ],
+          },
+          {
             heading: "Sécurité",
             paragraphs: [
               "Le site est servi uniquement en HTTPS, le formulaire est vérifié côté serveur, et l'accès aux demandes est limité à Alaa Younsi.",
@@ -388,7 +400,7 @@ export const LEGAL_COPY: Record<Lang, LegalCopy> = {
           {
             paragraphs: [
               "Le site lui-même ne retient que votre langue et votre choix concernant les cookies. Sur la page de réservation, le pixel Meta peut ajouter des cookies publicitaires.",
-              "Les visiteurs situés hors d'Algérie sont consultés d'abord : les cookies de Meta ne sont déposés que si vous cliquez sur Accepter, et un refus ne change rien d'autre sur la page. En Algérie, le pixel Meta est actif sur la page de réservation ; vous pouvez le bloquer via les réglages de votre navigateur ou un bloqueur de publicités.",
+              "Les visiteurs situés hors d'Algérie sont consultés d'abord : les cookies de Meta ne sont déposés que si vous cliquez sur Accepter, et un refus ne change rien d'autre sur la page. En Algérie, le pixel Meta est actif sur la page de réservation ; vous pouvez le bloquer via les réglages de votre navigateur ou un bloqueur de publicités. Où que vous soyez, si votre navigateur envoie le signal Global Privacy Control, le pixel Meta n'est jamais chargé.",
               "Meta peut aussi utiliser des cookies sur ses propres domaines, comme décrit dans sa politique de confidentialité.",
             ],
           },
@@ -563,6 +575,12 @@ export const LEGAL_COPY: Record<Lang, LegalCopy> = {
             ],
           },
           {
+            heading: "لا بيع للمعطيات، واحترام إشارة Global Privacy Control",
+            paragraphs: [
+              "لا تُباع معطياتك الشخصية أبدًا. لا تتم مشاركتها مع Meta لقياس الإعلانات إلا بموافقتك عندما يشترط القانون ذلك، ولا تتم أبدًا إذا أرسل متصفحك إشارة Global Privacy Control، إذ تُعتبر رفضًا.",
+            ],
+          },
+          {
             heading: "الأمان",
             paragraphs: [
               "يُقدَّم الموقع عبر HTTPS فقط، ويتم التحقق من النموذج على الخادم، ويقتصر الاطلاع على الطلبات على علاء يونسي.",
@@ -576,7 +594,7 @@ export const LEGAL_COPY: Record<Lang, LegalCopy> = {
           {
             paragraphs: [
               "لا يحفظ الموقع نفسه إلا لغتك واختيارك بشأن ملفات تعريف الارتباط. في صفحة الحجز، قد يضيف بكسل Meta ملفات تعريف ارتباط إعلانية.",
-              "يُسأل الزوّار خارج الجزائر أولًا: لا تُوضع ملفات Meta إلا إذا نقرت على «قبول»، والرفض لا يغيّر أي شيء آخر في الصفحة. في الجزائر، يكون بكسل Meta مفعّلًا في صفحة الحجز، ويمكنك حظره من إعدادات متصفحك أو بأداة حظر الإعلانات.",
+              "يُسأل الزوّار خارج الجزائر أولًا: لا تُوضع ملفات Meta إلا إذا نقرت على «قبول»، والرفض لا يغيّر أي شيء آخر في الصفحة. في الجزائر، يكون بكسل Meta مفعّلًا في صفحة الحجز، ويمكنك حظره من إعدادات متصفحك أو بأداة حظر الإعلانات. وأينما كنت، إذا أرسل متصفحك إشارة Global Privacy Control، فلن يتم تحميل بكسل Meta أبدًا.",
               "قد تستعمل Meta أيضًا ملفات تعريف ارتباط على نطاقاتها الخاصة، كما هو موضّح في سياسة الخصوصية الخاصة بها.",
             ],
           },

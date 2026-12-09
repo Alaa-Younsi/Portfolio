@@ -18,6 +18,7 @@ import {
   bannerNeeded,
   type Consent,
   clearConsent,
+  privacySignal,
   saveConsent,
   storedConsent,
   visitorCountry,
@@ -124,6 +125,12 @@ export function Start({ initial }: StartProps) {
     void (async () => {
       const country = await visitorCountry();
       if (cancelled) return;
+      // A browser-wide "do not share" signal is a refusal, wherever the visitor is.
+      if (privacySignal()) {
+        setConsentAsked(false);
+        setConsent("denied");
+        return;
+      }
       const ask = bannerNeeded(country);
       setConsentAsked(ask);
       setConsent(ask ? storedConsent() : "granted");
@@ -153,6 +160,9 @@ export function Start({ initial }: StartProps) {
     saveConsent(value);
     // Meta's script can't be unloaded: a withdrawn consent takes a fresh page.
     if (value === "denied" && window.fbq) window.location.reload();
+    // The page is already loaded: an accepted pixel starts now, so a brief sent
+    // right away is still measured in the browser.
+    if (value === "granted") startPixel();
     setConsent(value);
   };
   const reopenBanner = () => {

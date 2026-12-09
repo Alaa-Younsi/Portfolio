@@ -69,5 +69,28 @@ export async function visitorCountry(): Promise<string | null> {
   return country;
 }
 
-export const bannerNeeded = (country: string | null): boolean =>
-  country === null || !NO_BANNER_COUNTRIES.includes(country);
+/** Time zones that only exist in the no-banner countries: a fallback when the lookup fails. */
+const NO_BANNER_TIME_ZONES: readonly string[] = ["Africa/Algiers"];
+
+/**
+ * Global Privacy Control: a browser-wide "do not sell or share my data"
+ * signal that several US states require sites to honour. Treated as a refusal.
+ */
+export function privacySignal(): boolean {
+  return (
+    (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true
+  );
+}
+
+export function bannerNeeded(country: string | null, timeZone?: string): boolean {
+  if (country !== null) return !NO_BANNER_COUNTRIES.includes(country);
+  let zone = timeZone;
+  if (zone === undefined) {
+    try {
+      zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      zone = "";
+    }
+  }
+  return !NO_BANNER_TIME_ZONES.includes(zone ?? "");
+}
