@@ -35,7 +35,7 @@ export type OfferId = (typeof OFFER_IDS)[number];
 export type OfferVideo = { hd: string; sd: string; hdAv1: string; sdAv1: string; poster: string };
 
 /** Bump after re-encoding: the files are cached for a week under the same name. */
-const VIDEO_VERSION = 1;
+const VIDEO_VERSION = 2;
 const video = (id: OfferId): OfferVideo => ({
   hd: `/videos/${id}-1080.mp4?v=${VIDEO_VERSION}`,
   sd: `/videos/${id}-720.mp4?v=${VIDEO_VERSION}`,
