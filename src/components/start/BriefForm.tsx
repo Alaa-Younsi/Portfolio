@@ -162,6 +162,7 @@ export function BriefForm({ lang, offer, adConsent }: BriefFormProps) {
     // Shared by the browser pixel and the server's copy of this Lead, so Meta counts it once.
     const eventId = crypto.randomUUID();
     try {
+      const captcha = TURNSTILE_ENABLED ? ((await turnstile.current?.waitToken(6000)) ?? "") : "";
       const response = await fetch("/api/lead", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -180,7 +181,7 @@ export function BriefForm({ lang, offer, adConsent }: BriefFormProps) {
           elapsed: Math.round(performance.now() - startedAt.current),
           eventId,
           adConsent,
-          turnstile: turnstile.current?.token() ?? "",
+          turnstile: captcha,
         }),
       });
 

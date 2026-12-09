@@ -42,7 +42,12 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return loading;
 }
 
-export type TurnstileHandle = { token: () => string; reset: () => void };
+export type TurnstileHandle = {
+  token: () => string;
+  /** The token, waiting up to `ms` for the invisible check to finish. */
+  waitToken: (ms: number) => Promise<string>;
+  reset: () => void;
+};
 
 export const Turnstile = forwardRef<TurnstileHandle, { lang: Lang }>(function Turnstile(
   { lang },
@@ -54,6 +59,16 @@ export const Turnstile = forwardRef<TurnstileHandle, { lang: Lang }>(function Tu
 
   useImperativeHandle(ref, () => ({
     token: () => (widget.current && api.current?.getResponse(widget.current)) || "",
+    waitToken: async (ms: number) => {
+      const read = () => (widget.current && api.current?.getResponse(widget.current)) || "";
+      const until = performance.now() + ms;
+      // A visitor can fill the form faster than the check runs: wait instead
+      // of sending without a token and getting a 403.
+      while (read() === "" && performance.now() < until) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      return read();
+    },
     reset: () => {
       if (widget.current) api.current?.reset(widget.current);
     },
