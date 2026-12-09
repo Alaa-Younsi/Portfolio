@@ -8,7 +8,9 @@ type PresentationVideoProps = {
 };
 
 const AV1 = 'video/mp4; codecs="av01.0.08M.08"';
-const WIDE = "(min-width: 768px)";
+// 1080p only where it shows: wide AND dense screens. Everyone else gets the
+// ~1.7 MB 720p file, so the loop starts fast even on a slow connection.
+const WIDE = "(min-width: 768px) and (min-resolution: 1.5dppx)";
 
 /** Corner ticks of a camera viewfinder. */
 const CORNERS = [
@@ -78,8 +80,8 @@ export function PresentationVideo({ offer, offerLabel, soonLabel }: Presentation
           className="pointer-events-none h-full w-full select-none bg-black object-contain"
         >
           {/* Browsers take the first source they can play that matches:
-              AV1 where supported, else H.264; 1080p on wide screens, 720p on
-              phones. The titles are burnt in, and there is no audio. */}
+              AV1 where supported, else H.264; 1080p on wide high-density
+              screens, 720p elsewhere. The titles are burnt in, no audio. */}
           <source src={video.hdAv1} type={AV1} media={WIDE} />
           <source src={video.hd} type="video/mp4" media={WIDE} />
           <source src={video.sdAv1} type={AV1} />
