@@ -10,7 +10,6 @@ export type Project = {
  * at the foot of the list.
  */
 export const projects: readonly Project[] = [
-  { meta: "Commission / Signage", title: "MAT Enseigne", url: "https://mat-enseigne.vercel.app/" },
   { meta: "Commission / Hotel Software", title: "Hotel Nelson", url: "https://hotelnelson.dz/" },
   {
     meta: "Commission / Restaurant Platform",
@@ -19,12 +18,13 @@ export const projects: readonly Project[] = [
   },
   { meta: "Commission / Online Shop", title: "Norlyn Coffee", url: "https://norlyncoffee.shop/" },
   { meta: "Commission / Private Driver", title: "The Driver", url: "https://thedriver.fr/" },
-  { meta: "Commission / Security", title: "Group Cam", url: "https://group-cam.vercel.app/" },
+  { meta: "Commission / Signage", title: "MAT Enseigne", url: "https://mat-enseigne.vercel.app/" },
   {
     meta: "Commission / Language School",
     title: "The Algerian Institute",
     url: "https://thealgerianinstitute.com/",
   },
+  { meta: "Commission / Security", title: "Group Cam", url: "https://group-cam.vercel.app/" },
   { meta: "Commission / Cars Workshop", title: "GSM Auto", url: "https://gsm-auto.vercel.app/" },
   { meta: "Commission / Online Shop", title: "Apoteca", url: "https://apoteca.vercel.app/" },
   {
