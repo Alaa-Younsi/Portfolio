@@ -105,7 +105,9 @@ export const Turnstile = forwardRef<TurnstileHandle, { lang: Lang }>(function Tu
       },
       { rootMargin: "800px 0px" },
     );
-    observer.observe(el);
+    // Watch the parent: the box itself is display:none while empty (empty:hidden),
+    // and a hidden element never intersects, so the script would never load.
+    observer.observe(el.parentElement ?? el);
     return () => {
       cancelled = true;
       observer.disconnect();
