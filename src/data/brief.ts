@@ -36,18 +36,10 @@ export const OFFER_VIDEOS: Record<OfferId, { src: string | null; poster: string 
 
 /** Titles from `src/data/projects.ts` shown under each offer, in this order. */
 const SHOWCASE_TITLES: Record<OfferId, readonly string[]> = {
-  ecommerce: ["Laroche", "Kindo", "Apoteca", "Qays", "Norlyn Coffee", "GSM Auto"],
-  vitrine: [
-    "Arcada",
-    "Engineering Studio",
-    "The Algerian Institute",
-    "SOS Plombrie",
-    "Group Cam",
-    "The Driver",
-    "MAT Enseigne",
-  ],
-  software: ["Hotel Nelson"],
-  platform: ["Bab Dzira"],
+  ecommerce: ["Norlyn Coffee", "GSM Auto", "Apoteca", "Qays", "Kindo", "Laroche"],
+  vitrine: ["MAT Enseigne", "Group Cam", "Engineering Studio", "Arcada"],
+  software: ["Hotel Nelson", "Bab Dzira"],
+  platform: ["The Driver", "The Algerian Institute", "SOS Plombrie"],
 };
 
 export type ShowcaseItem = Project & { readonly domain: string };
