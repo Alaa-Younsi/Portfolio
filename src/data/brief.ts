@@ -34,14 +34,20 @@ export type OfferId = (typeof OFFER_IDS)[number];
  */
 export type OfferVideo = { hd: string; sd: string; hdAv1: string; sdAv1: string; poster: string };
 
-/** Bump after re-encoding: the files are cached for a week under the same name. */
+/** Bump after re-encoding: the files are cached for a year under the same name. */
 const VIDEO_VERSION = 3;
+/**
+ * The videos are served from Cloudflare (Worker `ashv3il-media`, with Range
+ * support): from Algeria it was steadily 5-11 s for a 720p loop where Vercel
+ * swung between 0.5 s and 60 s+. Re-upload there after re-encoding.
+ */
+const MEDIA = "https://ashv3il-media.ashv3il.workers.dev/videos";
 const video = (id: OfferId): OfferVideo => ({
-  hd: `/videos/${id}-1080.mp4?v=${VIDEO_VERSION}`,
-  sd: `/videos/${id}-720.mp4?v=${VIDEO_VERSION}`,
-  hdAv1: `/videos/${id}-1080.av1.mp4?v=${VIDEO_VERSION}`,
-  sdAv1: `/videos/${id}-720.av1.mp4?v=${VIDEO_VERSION}`,
-  poster: `/videos/${id}-poster.webp?v=${VIDEO_VERSION}`,
+  hd: `${MEDIA}/${id}-1080.mp4?v=${VIDEO_VERSION}`,
+  sd: `${MEDIA}/${id}-720.mp4?v=${VIDEO_VERSION}`,
+  hdAv1: `${MEDIA}/${id}-1080.av1.mp4?v=${VIDEO_VERSION}`,
+  sdAv1: `${MEDIA}/${id}-720.av1.mp4?v=${VIDEO_VERSION}`,
+  poster: `${MEDIA}/${id}-poster.webp?v=${VIDEO_VERSION}`,
 });
 
 export const OFFER_VIDEOS: Record<OfferId, OfferVideo | null> = {
