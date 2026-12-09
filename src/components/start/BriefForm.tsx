@@ -92,9 +92,11 @@ function phoneLooksValid(raw: string): boolean {
 type BriefFormProps = {
   lang: Lang;
   offer: OfferId;
+  /** Whether Meta may measure this lead (browser pixel and the server's copy). */
+  adConsent: boolean;
 };
 
-export function BriefForm({ lang, offer }: BriefFormProps) {
+export function BriefForm({ lang, offer, adConsent }: BriefFormProps) {
   const copy = COPY[lang];
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -177,6 +179,7 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
           hp: honeypot,
           elapsed: Math.round(performance.now() - startedAt.current),
           eventId,
+          adConsent,
           turnstile: turnstile.current?.token() ?? "",
         }),
       });

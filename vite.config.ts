@@ -46,7 +46,7 @@ const sitemapXml = (): string => {
 };
 
 /** Extra HTML pages, served at clean URLs like Vercel's `cleanUrls` does. */
-const PAGES = ["start"] as const;
+const PAGES = ["start", "legal"] as const;
 
 function cleanUrl(req: IncomingMessage): void {
   const [path, query] = (req.url ?? "").split("?");
@@ -142,7 +142,7 @@ function seo(): Plugin {
 }
 
 /**
- * Writes the rendered /start page into `dist/start.html`, so search engines,
+ * Writes the rendered /start and /legal pages into `dist/*.html`, so search engines,
  * link previews and slow phones get the content without running JavaScript.
  * The same Vite config renders it (aliases, env, defines), so the HTML matches
  * what the browser bundle renders and React can attach to it.
@@ -166,14 +166,16 @@ function prerender(): Plugin {
         server: { middlewareMode: true, hmr: false, ws: false },
       });
       try {
-        const { render } = (await server.ssrLoadModule("/src/prerender.tsx")) as {
-          render: () => string;
+        const { pages } = (await server.ssrLoadModule("/src/prerender.tsx")) as {
+          pages: Record<string, () => string>;
         };
-        const file = resolve(outDir, "start.html");
-        const html = await readFile(file, "utf8");
-        const slot = '<div id="root"></div>';
-        if (html.split(slot).length !== 2) throw new Error(`start.html needs exactly one ${slot}`);
-        await writeFile(file, html.replace(slot, `<div id="root">${render()}</div>`));
+        for (const [name, render] of Object.entries(pages)) {
+          const file = resolve(outDir, name);
+          const html = await readFile(file, "utf8");
+          const slot = '<div id="root"></div>';
+          if (html.split(slot).length !== 2) throw new Error(`${name} needs exactly one ${slot}`);
+          await writeFile(file, html.replace(slot, `<div id="root">${render()}</div>`));
+        }
       } finally {
         await server.close();
       }
@@ -215,6 +217,7 @@ export default defineConfig(({ mode }) => {
         input: {
           main: fileURLToPath(new URL("./index.html", import.meta.url)),
           start: fileURLToPath(new URL("./start.html", import.meta.url)),
+          legal: fileURLToPath(new URL("./legal.html", import.meta.url)),
         },
         output: {
           // React barely changes between deploys; the app code changes often.

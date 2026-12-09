@@ -3,6 +3,7 @@ import { Frame } from "@/components/Frame";
 import { StarField } from "@/components/StarField";
 import { BriefForm } from "@/components/start/BriefForm";
 import { ChoiceGroup } from "@/components/start/ChoiceGroup";
+import { CookieBanner } from "@/components/start/CookieBanner";
 import { LanguageSwitch } from "@/components/start/LanguageSwitch";
 import { PresentationVideo } from "@/components/start/PresentationVideo";
 import { ServiceDetails } from "@/components/start/ServiceDetails";
@@ -10,8 +11,18 @@ import { Showcase } from "@/components/start/Showcase";
 import { TypedText } from "@/components/TypedText";
 import { site } from "@/config/site";
 import { COPY, LANG_META, LANGS, type Lang, OFFER_IDS, type OfferId } from "@/data/brief";
+import { LEGAL_COPY } from "@/data/legal";
 import { useGlitchBursts } from "@/hooks/useGlitchBursts";
 import { useTypingSequence } from "@/hooks/useTypingSequence";
+import {
+  bannerNeeded,
+  type Consent,
+  clearConsent,
+  saveConsent,
+  storedConsent,
+  visitorCountry,
+} from "@/lib/consent";
+import { startPixel } from "@/lib/pixel";
 
 const LANG_KEY = "start-lang";
 
@@ -104,6 +115,53 @@ export function Start({ initial }: StartProps) {
     document.documentElement.classList.remove("start-pending");
   }, []);
 
+  // Advertising consent: Algeria runs the pixel without asking, everyone else
+  // chooses first. `null` while the visitor's country is being looked up.
+  const [consentAsked, setConsentAsked] = useState<boolean | null>(null);
+  const [consent, setConsent] = useState<Consent | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const country = await visitorCountry();
+      if (cancelled) return;
+      const ask = bannerNeeded(country);
+      setConsentAsked(ask);
+      setConsent(ask ? storedConsent() : "granted");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const adsAllowed = consent === "granted";
+
+  // The pixel waits for the page to be idle: it must never cost the first paint.
+  useEffect(() => {
+    if (!adsAllowed) return;
+    let timer = 0;
+    const start = () => {
+      timer = window.setTimeout(startPixel, 1500);
+    };
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
+    return () => {
+      window.removeEventListener("load", start);
+      window.clearTimeout(timer);
+    };
+  }, [adsAllowed]);
+
+  const choose = (value: Consent) => {
+    saveConsent(value);
+    // Meta's script can't be unloaded: a withdrawn consent takes a fresh page.
+    if (value === "denied" && window.fbq) window.location.reload();
+    setConsent(value);
+  };
+  const reopenBanner = () => {
+    clearConsent();
+    setConsent(null);
+  };
+  const legal = LEGAL_COPY[lang];
+  const legalHref = (section: string) => `/legal?lang=${lang}#${section}`;
+
   useEffect(() => {
     const root = document.documentElement;
     root.lang = lang;
@@ -186,7 +244,7 @@ export function Start({ initial }: StartProps) {
             </Step>
 
             <Step index={4} title={copy.steps.details}>
-              <BriefForm lang={lang} offer={offer} />
+              <BriefForm lang={lang} offer={offer} adConsent={adsAllowed} />
             </Step>
           </div>
 
@@ -199,12 +257,37 @@ export function Start({ initial }: StartProps) {
             <ServiceDetails lang={lang} offer={offer} offerLabel={copy.offers[offer].label} />
           </section>
 
+          <nav
+            aria-label={legal.title}
+            className="mt-14 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs opacity-70"
+          >
+            {(["notice", "terms", "privacy", "cookies"] as const).map((section) => (
+              <a key={section} href={legalHref(section)} className="hover:opacity-60">
+                {legal.footer[section]}
+              </a>
+            ))}
+            {consentAsked && consent !== null && (
+              <button type="button" onClick={reopenBanner} className="hover:opacity-60">
+                {legal.footer.settings}
+              </button>
+            )}
+          </nav>
+
           {/* The year is the build's in the prebuilt HTML; the browser corrects it. */}
-          <p dir="ltr" className="mt-14 text-center text-2xs opacity-50" suppressHydrationWarning>
+          <p dir="ltr" className="mt-6 text-center text-2xs opacity-50" suppressHydrationWarning>
             © {new Date().getFullYear()} {site.name}
           </p>
         </div>
       </div>
+
+      {consentAsked && consent === null && (
+        <CookieBanner
+          copy={legal.banner}
+          moreHref={legalHref("cookies")}
+          onAccept={() => choose("granted")}
+          onDecline={() => choose("denied")}
+        />
+      )}
     </main>
   );
 }

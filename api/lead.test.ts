@@ -260,7 +260,7 @@ describe("POST /api/lead", () => {
 
     const response = await POST(
       request(
-        { ...valid, eventId: "0b6c3f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b" },
+        { ...valid, eventId: "0b6c3f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", adConsent: true },
         {
           referer: "http://localhost/start?type=ecommerce&fbclid=AbC123",
           cookie: "_fbp=fb.1.1700000000000.42; other=1",
@@ -303,8 +303,26 @@ describe("POST /api/lead", () => {
       }),
     );
 
-    const response = await POST(request({ ...valid, eventId: "abcdef12-3456" }));
+    const response = await POST(request({ ...valid, eventId: "abcdef12-3456", adConsent: true }));
     expect(response.status).toBe(200);
+  });
+
+  it("tells Meta nothing when the visitor declined advertising cookies", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("LEAD_TO_EMAIL", "inbox@example.com");
+    vi.stubEnv("META_CAPI_TOKEN", "EAAtoken");
+    vi.stubEnv("VITE_META_PIXEL_ID", "1678012467439377");
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    for (const adConsent of [false, undefined, "yes"]) {
+      await POST(request({ ...valid, eventId: "abcdef12-3456", adConsent }));
+    }
+
+    const urls = (fetchMock.mock.calls as unknown as [string][]).map(([url]) => url);
+    expect(urls).toHaveLength(3);
+    expect(urls.every((url) => url === "https://api.resend.com/emails")).toBe(true);
   });
 
   it("refuses to pretend it sent anything when unconfigured", async () => {

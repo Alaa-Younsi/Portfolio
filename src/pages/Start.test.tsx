@@ -21,6 +21,9 @@ beforeEach(() => {
   stubReducedMotion();
   window.history.replaceState(null, "", "/start?lang=en");
   Element.prototype.scrollIntoView = vi.fn();
+  // The country lookup is cached per session; most tests visit from Algeria.
+  window.sessionStorage.setItem("visitor-country", "DZ");
+  window.localStorage.removeItem("ads-consent");
 });
 
 afterEach(() => {
@@ -91,6 +94,7 @@ describe("Start", () => {
     const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<Start />);
+    await act(async () => {}); // the visitor's country is known (cached: Algeria)
 
     fireEvent.click(screen.getByRole("radio", { name: /Software/ }));
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Karim Benali" } });
@@ -121,8 +125,37 @@ describe("Start", () => {
       currency: "eur",
       amount: 3500,
       hour: 12,
+      adConsent: true,
     });
     expect(screen.getByRole("status")).toHaveTextContent("Request received");
+  });
+
+  it("asks visitors outside Algeria before any advertising cookie", async () => {
+    window.sessionStorage.setItem("visitor-country", "FR");
+    render(<Start />);
+
+    const banner = await screen.findByRole("region", { name: "Cookies" });
+    expect(window.fbq).toBeUndefined();
+    fireEvent.click(within(banner).getByRole("button", { name: "Decline" }));
+
+    expect(screen.queryByRole("region", { name: "Cookies" })).not.toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem("ads-consent") ?? "{}")).toMatchObject({
+      value: "denied",
+    });
+    // The choice can be changed later from the footer.
+    fireEvent.click(screen.getByRole("button", { name: "Cookie settings" }));
+    expect(await screen.findByRole("region", { name: "Cookies" })).toBeInTheDocument();
+  });
+
+  it("does not show the banner in Algeria", async () => {
+    render(<Start />);
+    await act(async () => {});
+    expect(screen.queryByRole("region", { name: "Cookies" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cookie settings" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+      "href",
+      "/legal?lang=en#privacy",
+    );
   });
 
   it("always offers WhatsApp", () => {

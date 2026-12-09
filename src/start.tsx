@@ -1,5 +1,4 @@
 import { createRoot, hydrateRoot } from "react-dom/client";
-import { startPixel } from "@/lib/pixel";
 import { initialLang, initialOffer } from "@/pages/Start";
 import { PRERENDERED, StartRoot } from "@/pages/StartRoot";
 import "@/index.css";
@@ -21,6 +20,3 @@ if (prebuilt && initial.lang === PRERENDERED.lang && initial.offer === PRERENDER
   container.textContent = "";
   createRoot(container).render(app);
 }
-
-// The pixel waits for the page to be idle: it must never cost the first paint.
-window.addEventListener("load", () => setTimeout(startPixel, 1500), { once: true });

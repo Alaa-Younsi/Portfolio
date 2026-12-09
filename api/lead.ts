@@ -504,20 +504,22 @@ export async function POST(request: Request): Promise<Response> {
   // Reported to Meta alongside the email, not after it: the visitor waits for one round trip.
   const body = input as Record<string, unknown>;
   const eventId = validEventId(body.eventId);
-  const meta = eventId
-    ? sendLeadEvent({
-        eventId,
-        offer: result.lead.offer,
-        offerLabel: OFFERS[result.lead.offer],
-        name: result.lead.name,
-        phone: result.lead.phone,
-        ip,
-        userAgent: request.headers.get("user-agent") ?? "",
-        url: sourcePage(request),
-        cookies: request.headers.get("cookie") ?? "",
-        now: new Date(),
-      })
-    : Promise.resolve();
+  // Only with the visitor's consent (always given in Algeria, asked elsewhere).
+  const meta =
+    eventId && body.adConsent === true
+      ? sendLeadEvent({
+          eventId,
+          offer: result.lead.offer,
+          offerLabel: OFFERS[result.lead.offer],
+          name: result.lead.name,
+          phone: result.lead.phone,
+          ip,
+          userAgent: request.headers.get("user-agent") ?? "",
+          url: sourcePage(request),
+          cookies: request.headers.get("cookie") ?? "",
+          now: new Date(),
+        })
+      : Promise.resolve();
 
   const email = buildEmail(result.lead);
   const response = await fetch("https://api.resend.com/emails", {

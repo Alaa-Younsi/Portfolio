@@ -6,6 +6,7 @@ import { COPY, OFFER_IDS } from "@/data/brief";
 import { SERVICE_COPY } from "@/data/services";
 import bootScript from "../../public/start-boot.js?raw";
 import startHtml from "../../start.html?raw";
+import { LEGAL_PRERENDERED, LegalRoot } from "./LegalRoot";
 import { initialLang, initialOffer } from "./Start";
 import { PRERENDERED, StartRoot } from "./StartRoot";
 
@@ -44,6 +45,26 @@ describe("prebuilt /start", () => {
     expect(container.querySelector<HTMLInputElement>('input[name="day"]')?.value).toMatch(
       /^\d{4}-\d{2}-\d{2}$/,
     );
+    act(() => app.unmount());
+    container.remove();
+  });
+
+  it("attaches to the prebuilt /legal page without a mismatch", async () => {
+    const html = renderToString(<LegalRoot lang={LEGAL_PRERENDERED} />);
+    expect(html).toContain("Law No. 22-23 of 18 December 2022");
+
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.append(container);
+    const onRecoverableError = vi.fn();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const app = hydrateRoot(container, <LegalRoot lang={LEGAL_PRERENDERED} />, {
+      onRecoverableError,
+    });
+    await act(async () => {});
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
     act(() => app.unmount());
     container.remove();
   });
