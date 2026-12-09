@@ -20,9 +20,16 @@
  *                    brief must carry a valid Turnstile token (pair it with
  *                    VITE_TURNSTILE_SITE_KEY for the widget on the page)
  *
- * GET /api/lead answers { configured, dryRun, captcha } so a deployment can be
+ *   META_CAPI_TOKEN  optional — Meta Conversions API token; with the pixel id
+ *                    (META_PIXEL_ID or VITE_META_PIXEL_ID) every brief is also
+ *                    reported to Meta as a Lead from the server
+ *   META_TEST_EVENT_CODE optional — shows those events under "Test events"
+ *
+ * GET /api/lead answers { configured, dryRun, captcha, capi } so a deployment can be
  * checked without sending anything. It never reveals a value, only whether it is set.
  */
+
+import { createHash } from "node:crypto";
 
 export const LANGS = ["en", "fr", "ar"] as const;
 export type Lang = (typeof LANGS)[number];
@@ -406,6 +413,16 @@ const clientIp = (request: Request): string =>
   request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
   "unknown";
 
+/** The page the brief was sent from (it carries `fbclid` from an ad click), if it is ours. */
+function sourcePage(request: Request): string | null {
+  const referer = request.headers.get("referer");
+  try {
+    return referer && new URL(referer).host === new URL(request.url).host ? referer : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A browser always sends Origin on a fetch POST; it must be this site. */
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
@@ -439,6 +456,7 @@ export function GET(): Response {
     customSender: Boolean(process.env.LEAD_FROM_EMAIL),
     dryRun: process.env.LEAD_DRY_RUN === "1",
     captcha: Boolean(process.env.TURNSTILE_SECRET_KEY),
+    capi: capiConfigured(),
   });
 }
 
@@ -483,6 +501,24 @@ export async function POST(request: Request): Promise<Response> {
     return json(503, { ok: false, error: "not_configured" });
   }
 
+  // Reported to Meta alongside the email, not after it: the visitor waits for one round trip.
+  const body = input as Record<string, unknown>;
+  const eventId = validEventId(body.eventId);
+  const meta = eventId
+    ? sendLeadEvent({
+        eventId,
+        offer: result.lead.offer,
+        offerLabel: OFFERS[result.lead.offer],
+        name: result.lead.name,
+        phone: result.lead.phone,
+        ip,
+        userAgent: request.headers.get("user-agent") ?? "",
+        url: sourcePage(request),
+        cookies: request.headers.get("cookie") ?? "",
+        now: new Date(),
+      })
+    : Promise.resolve();
+
   const email = buildEmail(result.lead);
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -499,10 +535,131 @@ export async function POST(request: Request): Promise<Response> {
     }),
   });
 
+  await meta;
   if (!response.ok) {
     console.error("[lead] Resend rejected the email", response.status, await response.text());
     return json(502, { ok: false, error: "send_failed" });
   }
 
   return json(200, { ok: true });
+}
+
+/* ------------------------------------------------------------------------ */
+/* Meta Conversions API                                                      */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Meta Conversions API: the server's copy of the browser pixel's `Lead`.
+ * Ad blockers and iOS privacy settings stop many browser events; this one
+ * leaves from Vercel. Both carry the same `event_id`, so Meta counts one lead.
+ *
+ * Env: `META_CAPI_TOKEN` (Events Manager → dataset → Settings → Conversions
+ * API → Generate access token), the pixel id from `META_PIXEL_ID` or the
+ * browser's `VITE_META_PIXEL_ID`, and optionally `META_TEST_EVENT_CODE` to see
+ * events under "Test events". No token = nothing is sent.
+ */
+
+const GRAPH_VERSION = "v23.0";
+const TIMEOUT_MS = 2500;
+
+export type LeadSignal = {
+  eventId: string;
+  offer: string;
+  offerLabel: string;
+  name: string;
+  /** E.164, e.g. +213696281500. */
+  phone: string;
+  ip: string;
+  userAgent: string;
+  /** The page the form was sent from. */
+  url: string | null;
+  cookies: string;
+  now: Date;
+};
+
+const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
+
+/** Meta's normalisation: trimmed, lower case, then SHA-256. */
+const hashed = (value: string): string[] => {
+  const clean = value.trim().toLowerCase();
+  return clean ? [sha256(clean)] : [];
+};
+
+const cookie = (header: string, key: string): string | undefined => {
+  for (const part of header.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === key) return rest.join("=") || undefined;
+  }
+  return undefined;
+};
+
+/** Browser-made ids only: a UUID or similar. Anything else gets no id. */
+export const validEventId = (value: unknown): string | null =>
+  typeof value === "string" && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : null;
+
+export function buildLeadEvent(signal: LeadSignal): Record<string, unknown> {
+  const [first = "", ...rest] = signal.name.split(" ");
+  const fbclid = signal.url ? new URL(signal.url).searchParams.get("fbclid") : null;
+  const fbc =
+    cookie(signal.cookies, "_fbc") ??
+    (fbclid ? `fb.1.${signal.now.getTime()}.${fbclid}` : undefined);
+  const fbp = cookie(signal.cookies, "_fbp");
+
+  const userData: Record<string, unknown> = {
+    ph: [sha256(signal.phone.replace(/\D/g, ""))],
+    fn: hashed(first),
+    ln: hashed(rest.join(" ")),
+    client_user_agent: signal.userAgent,
+  };
+  if (signal.phone.startsWith("+213")) userData.country = [sha256("dz")];
+  if (signal.ip !== "unknown") userData.client_ip_address = signal.ip;
+  if (fbc) userData.fbc = fbc;
+  if (fbp) userData.fbp = fbp;
+
+  return {
+    event_name: "Lead",
+    event_time: Math.floor(signal.now.getTime() / 1000),
+    event_id: signal.eventId,
+    action_source: "website",
+    ...(signal.url ? { event_source_url: signal.url } : {}),
+    user_data: userData,
+    custom_data: { content_category: signal.offer, content_name: signal.offerLabel },
+  };
+}
+
+export const capiConfigured = (): boolean =>
+  Boolean(
+    process.env.META_CAPI_TOKEN && (process.env.META_PIXEL_ID || process.env.VITE_META_PIXEL_ID),
+  );
+
+/** Never throws and never takes more than a few seconds: the lead is already safe. */
+export async function sendLeadEvent(signal: LeadSignal): Promise<void> {
+  const token = process.env.META_CAPI_TOKEN;
+  const pixel = process.env.META_PIXEL_ID || process.env.VITE_META_PIXEL_ID;
+  if (!token || !pixel || !/^\d{8,20}$/.test(pixel)) return;
+
+  const testCode = process.env.META_TEST_EVENT_CODE;
+  try {
+    const response = await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${pixel}/events?access_token=${encodeURIComponent(token)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          data: [buildLeadEvent(signal)],
+          ...(testCode ? { test_event_code: testCode } : {}),
+        }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
+    if (!response.ok) {
+      console.error(
+        "[lead] Meta Conversions API refused the event",
+        response.status,
+        await response.text(),
+      );
+    }
+  } catch (error) {
+    console.error("[lead] Meta Conversions API unreachable", (error as Error).name);
+  }
 }

@@ -157,6 +157,8 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
     }
 
     setStatus("sending");
+    // Shared by the browser pixel and the server's copy of this Lead, so Meta counts it once.
+    const eventId = crypto.randomUUID();
     try {
       const response = await fetch("/api/lead", {
         method: "POST",
@@ -174,13 +176,18 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
           timeZone,
           hp: honeypot,
           elapsed: Math.round(performance.now() - startedAt.current),
+          eventId,
           turnstile: turnstile.current?.token() ?? "",
         }),
       });
 
       if (response.ok) {
         setStatus("sent");
-        trackPixel("Lead", { content_category: offer, currency: currency.toUpperCase() });
+        trackPixel(
+          "Lead",
+          { content_category: offer, content_name: COPY.en.offers[offer].label },
+          eventId,
+        );
         return;
       }
       if (response.status === 403 && TURNSTILE_ENABLED) {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as brief from "../src/data/brief";
 import {
@@ -5,6 +6,7 @@ import {
   BUDGET_TIERS,
   budgetRank,
   buildEmail,
+  buildLeadEvent,
   NOTE_MAX,
   normalizePhone,
   OFFERS,
@@ -12,6 +14,7 @@ import {
   rateLimited,
   SLOT_HOURS,
   validateLead,
+  validEventId,
 } from "./lead";
 
 // 9 Dec 2026, 23:30 in Algiers (22:30 UTC) — late enough to catch an off-by-one day.
@@ -246,6 +249,64 @@ describe("POST /api/lead", () => {
     expect(await response.json()).toMatchObject({ fields: expect.arrayContaining(["phone"]) });
   });
 
+  it("also reports the lead to Meta from the server, with the browser's event id", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("LEAD_TO_EMAIL", "inbox@example.com");
+    vi.stubEnv("META_CAPI_TOKEN", "EAAtoken");
+    vi.stubEnv("VITE_META_PIXEL_ID", "1678012467439377");
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await POST(
+      request(
+        { ...valid, eventId: "0b6c3f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b" },
+        {
+          referer: "http://localhost/start?type=ecommerce&fbclid=AbC123",
+          cookie: "_fbp=fb.1.1700000000000.42; other=1",
+          "user-agent": "TestPhone/1.0",
+        },
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    const [url, init] = calls.find(([target]) => target.includes("graph.facebook.com")) ?? ["", {}];
+    expect(url).toContain("/1678012467439377/events?access_token=EAAtoken");
+    const event = JSON.parse(String(init.body)).data[0];
+    expect(event).toMatchObject({
+      event_name: "Lead",
+      event_id: "0b6c3f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
+      action_source: "website",
+      event_source_url: "http://localhost/start?type=ecommerce&fbclid=AbC123",
+      user_data: {
+        fbp: "fb.1.1700000000000.42",
+        fbc: `fb.1.${NOW.getTime()}.AbC123`,
+        client_user_agent: "TestPhone/1.0",
+      },
+    });
+  });
+
+  it("still delivers the brief when Meta is down", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("LEAD_TO_EMAIL", "inbox@example.com");
+    vi.stubEnv("META_CAPI_TOKEN", "EAAtoken");
+    vi.stubEnv("VITE_META_PIXEL_ID", "1678012467439377");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("graph.facebook.com")) throw new TypeError("network down");
+        return new Response("{}", { status: 200 });
+      }),
+    );
+
+    const response = await POST(request({ ...valid, eventId: "abcdef12-3456" }));
+    expect(response.status).toBe(200);
+  });
+
   it("refuses to pretend it sent anything when unconfigured", async () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     vi.stubEnv("RESEND_API_KEY", "");
@@ -253,5 +314,41 @@ describe("POST /api/lead", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await POST(request(valid));
     expect(response.status).toBe(503);
+  });
+});
+
+describe("Meta Conversions API event", () => {
+  const sha = (value: string) => createHash("sha256").update(value).digest("hex");
+
+  it("hashes what identifies the person and sends nothing in clear", () => {
+    const event = buildLeadEvent({
+      eventId: "abcdef12-3456",
+      offer: "vitrine",
+      offerLabel: OFFERS.vitrine,
+      name: "Karim Ben Ali",
+      phone: "+213696281500",
+      ip: "198.51.100.4",
+      userAgent: "UA",
+      url: null,
+      cookies: "",
+      now: NOW,
+    });
+    expect(event.event_time).toBe(Math.floor(NOW.getTime() / 1000));
+    expect(event.user_data).toEqual({
+      ph: [sha("213696281500")],
+      fn: [sha("karim")],
+      ln: [sha("ben ali")],
+      country: [sha("dz")],
+      client_ip_address: "198.51.100.4",
+      client_user_agent: "UA",
+    });
+    expect(JSON.stringify(event)).not.toMatch(/Karim|696281500"/);
+  });
+
+  it("only accepts event ids a browser would make", () => {
+    expect(validEventId("0b6c3f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b")).not.toBeNull();
+    expect(validEventId("short")).toBeNull();
+    expect(validEventId("<script>alert(1)</script>")).toBeNull();
+    expect(validEventId(42)).toBeNull();
   });
 });
