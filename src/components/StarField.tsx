@@ -17,16 +17,38 @@ export function StarField({ fullScreen, scene, lite = false }: StarFieldProps) {
   const fieldRef = useRef<StarFieldHandle | null>(null);
   const reducedMotion = usePrefersReducedMotion();
 
+  // Latest props, for a sky created after they were first set.
+  const latest = useRef({ fullScreen, scene, reducedMotion });
+  latest.current = { fullScreen, scene, reducedMotion };
+
   // `lite` is read once: rebuilding the sky mid-visit would reset it.
+  // In lite mode (the /start landing page) the sky waits for the page's first
+  // paint: building its planets costs a phone ~250 ms the text shouldn't wait for.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const field = createStarField(canvas, "home", { lite });
-    fieldRef.current = field;
+    let field: StarFieldHandle | null = null;
+    const create = () => {
+      field = createStarField(canvas, "home", { lite });
+      const { fullScreen: full, scene: sky, reducedMotion: still } = latest.current;
+      field.setFullScreen(full);
+      field.setScene(sky);
+      field.setReducedMotion(still);
+      fieldRef.current = field;
+    };
+
+    let idle: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    if (!lite) create();
+    else if ("requestIdleCallback" in window) idle = requestIdleCallback(create, { timeout: 600 });
+    else timer = setTimeout(create, 200);
+
     return () => {
-      field.destroy();
+      if (idle !== null) cancelIdleCallback(idle);
+      if (timer !== null) clearTimeout(timer);
+      field?.destroy();
       fieldRef.current = null;
     };
   }, []);

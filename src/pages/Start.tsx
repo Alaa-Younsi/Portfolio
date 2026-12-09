@@ -72,7 +72,7 @@ function Intro({ lang }: { lang: Lang }) {
   const [title] = useTypingSequence([copy.title], true, 22);
 
   return (
-    <header className="pb-12 pt-10 text-center sm:pb-14 sm:pt-12">
+    <header className="pb-10 pt-10 text-center sm:pb-12 sm:pt-12">
       <h1 className="relative mx-auto max-w-3xl font-display text-[clamp(1.75rem,7.2vw,3.6rem)] font-bold leading-[1.15] tracking-[-0.03em] [text-wrap:balance] rtl:tracking-normal">
         <span aria-hidden="true" className="invisible">
           {copy.title}
@@ -81,9 +81,6 @@ function Intro({ lang }: { lang: Lang }) {
           {title && <TypedText line={title} />}
         </span>
       </h1>
-      <p className="mx-auto mt-6 max-w-xl animate-summon text-[0.95rem] leading-relaxed opacity-85 [animation-delay:250ms] sm:mt-7 sm:text-base">
-        {copy.intro}
-      </p>
     </header>
   );
 }
@@ -180,6 +177,11 @@ export function Start() {
               <BriefForm lang={lang} offer={offer} />
             </Step>
           </div>
+
+          {/* About me, under the form: more details will join it here. */}
+          <section className="mt-16 sm:mt-6 sm:border sm:border-line sm:bg-black sm:p-8">
+            <p className="text-[0.95rem] leading-relaxed opacity-85 sm:text-base">{copy.intro}</p>
+          </section>
 
           <p dir="ltr" className="mt-14 text-center text-2xs opacity-50">
             © {new Date().getFullYear()} {site.name}

@@ -3,7 +3,7 @@
  *
  * Everything the browser sends is validated again here; the client-side checks
  * are only for the visitor's comfort. A valid brief is emailed through Resend
- * with the website type, the budget tier and the requested Google Meet slot
+ * with the website type, the budget (and its 1–5 tier) and the requested Google Meet slot
  * up front, so low-budget requests can be triaged from the subject line alone.
  *
  * The file is deliberately self-contained (no imports from /src): Vercel
@@ -35,25 +35,32 @@ export const OFFERS = {
 } as const;
 export type OfferId = keyof typeof OFFERS;
 
-/** Rank 1 is the smallest budget. The rank leads the email subject. */
-export const BUDGETS = {
-  "dzd-1": { rank: 1, label: "< 100,000 DA" },
-  "dzd-2": { rank: 2, label: "100,000 – 300,000 DA" },
-  "dzd-3": { rank: 3, label: "300,000 – 600,000 DA" },
-  "dzd-4": { rank: 4, label: "600,000 – 1,200,000 DA" },
-  "dzd-5": { rank: 5, label: "1,200,000 DA +" },
-  "eur-1": { rank: 1, label: "< 700 €" },
-  "eur-2": { rank: 2, label: "700 – 2,000 €" },
-  "eur-3": { rank: 3, label: "2,000 – 4,000 €" },
-  "eur-4": { rank: 4, label: "4,000 – 8,000 €" },
-  "eur-5": { rank: 5, label: "8,000 € +" },
-  "usd-1": { rank: 1, label: "< $750" },
-  "usd-2": { rank: 2, label: "$750 – $2,000" },
-  "usd-3": { rank: 3, label: "$2,000 – $4,500" },
-  "usd-4": { rank: 4, label: "$4,500 – $9,000" },
-  "usd-5": { rank: 5, label: "$9,000 +" },
-} as const;
-export type BudgetId = keyof typeof BUDGETS;
+export const CURRENCIES = ["dzd", "eur", "usd"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+
+/**
+ * The visitor types an amount; the server ranks it 1–5 so the subject line
+ * still triages leads. Each list holds the upper bound of tiers 1–4.
+ */
+export const BUDGET_TIERS: Record<Currency, readonly number[]> = {
+  dzd: [100_000, 300_000, 600_000, 1_200_000],
+  eur: [700, 2_000, 4_000, 8_000],
+  usd: [750, 2_000, 4_500, 9_000],
+};
+/** Anything above this is a typo (or a bot), not a budget. */
+export const BUDGET_MAX = 1_000_000_000;
+
+export const budgetRank = (currency: Currency, amount: number): number =>
+  BUDGET_TIERS[currency].filter((bound) => amount >= bound).length + 1;
+
+export function formatBudget(currency: Currency, amount: number): string {
+  const number = new Intl.NumberFormat("en-US").format(amount);
+  if (currency === "usd") return `$${number}`;
+  if (currency === "eur") return `${number} €`;
+  return `${number} DA`;
+}
+
+export type Budget = { currency: Currency; amount: number };
 
 /** Bookable meeting hours, in Algiers time. */
 export const SLOT_HOURS = [10, 11, 12, 14, 15, 16, 17, 18] as const;
@@ -75,7 +82,7 @@ export type Lead = {
   name: string;
   /** E.164 without spaces, e.g. +213696281500. */
   phone: string;
-  budget: BudgetId;
+  budget: Budget;
   note: string;
   /** Algiers calendar date, YYYY-MM-DD. */
   date: string;
@@ -151,7 +158,14 @@ export function validateLead(input: unknown, now: Date = new Date()): Validation
   const phone = normalizePhone(str(body.phone));
   if (!phone) errors.push("phone");
 
-  const budget = has(BUDGETS, body.budget) ? body.budget : null;
+  const currency = (CURRENCIES as readonly unknown[]).includes(body.currency)
+    ? (body.currency as Currency)
+    : null;
+  const amount = typeof body.amount === "number" ? body.amount : Number.NaN;
+  const budget: Budget | null =
+    currency && Number.isSafeInteger(amount) && amount > 0 && amount <= BUDGET_MAX
+      ? { currency, amount }
+      : null;
   if (!budget) errors.push("budget");
 
   const note = str(body.note);
@@ -247,7 +261,10 @@ function whatsappReply(lead: Lead, when: string): string {
 
 export function buildEmail(lead: Lead): { subject: string; html: string; text: string } {
   const offer = OFFERS[lead.offer];
-  const budget = BUDGETS[lead.budget];
+  const budget = {
+    rank: budgetRank(lead.budget.currency, lead.budget.amount),
+    label: formatBudget(lead.budget.currency, lead.budget.amount),
+  };
   const start = meetingStart(lead.date, lead.hour);
   const end = new Date(start.getTime() + MEETING_MINUTES * 60 * 1000);
 

@@ -65,7 +65,7 @@ describe("Start", () => {
     fireEvent.click(screen.getByRole("button", { name: /Send my request/ }));
 
     expect(screen.getByText("Please enter your name.")).toBeInTheDocument();
-    expect(screen.getByText("Please choose a budget range.")).toBeInTheDocument();
+    expect(screen.getByText("Please enter your estimated budget.")).toBeInTheDocument();
     expect(screen.getByText("Please pick a day and a time for the call.")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -80,8 +80,11 @@ describe("Start", () => {
     fireEvent.change(screen.getByLabelText("Phone number (WhatsApp)"), {
       target: { value: "0696 28 15 00" },
     });
-    const budget = screen.getByRole("group", { name: "Estimated budget for this project" });
-    fireEvent.click(within(budget).getAllByRole("radio")[3] as HTMLElement);
+    fireEvent.click(screen.getByRole("radio", { name: "€" }));
+    const budget = screen.getByLabelText("Estimated budget for this project");
+    // Separators and letters are dropped; the field shows the amount grouped.
+    fireEvent.change(budget, { target: { value: "3,5k00" } });
+    expect(budget).toHaveValue("3,500");
     const day = screen.getByRole("group", { name: "Day" });
     fireEvent.click(within(day).getAllByRole("radio")[0] as HTMLElement);
     const time = screen.getByRole("group", { name: "Time" });
@@ -98,7 +101,8 @@ describe("Start", () => {
       lang: "en",
       offer: "software",
       name: "Karim Benali",
-      budget: "dzd-4",
+      currency: "eur",
+      amount: 3500,
       hour: 12,
     });
     expect(screen.getByRole("status")).toHaveTextContent("Request received");

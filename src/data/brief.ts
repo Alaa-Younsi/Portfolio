@@ -59,12 +59,20 @@ const SHOWCASE_TITLES: Record<OfferId, readonly string[]> = {
   platform: ["The Driver", "The Algerian Institute", "SOS Plombrie"],
 };
 
-export type ShowcaseItem = Project & { readonly domain: string };
+export type ShowcaseItem = Project & { readonly domain: string; readonly logo: string };
+
+/** "GSM Auto" → /work-logos/gsm-auto.webp (128 px square brand icons). */
+const logoFor = (title: string): string =>
+  `/work-logos/${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.webp`;
 
 const toShowcase = (title: string): ShowcaseItem => {
   const project = projects.find((entry) => entry.title === title);
   if (!project) throw new Error(`Showcase lists "${title}", which is not in projects.ts`);
-  return { ...project, domain: new URL(project.url).hostname.replace(/^www\./, "") };
+  return {
+    ...project,
+    domain: new URL(project.url).hostname.replace(/^www\./, ""),
+    logo: logoFor(title),
+  };
 };
 
 export const SHOWCASE: Record<OfferId, readonly ShowcaseItem[]> = {
@@ -74,43 +82,13 @@ export const SHOWCASE: Record<OfferId, readonly ShowcaseItem[]> = {
   platform: SHOWCASE_TITLES.platform.map(toShowcase),
 };
 
-/**
- * Optional logo per showcase entry, keyed by project title: drop a file in
- * /public/work-logos and map it here, e.g. `"GSM Auto": "/work-logos/gsm-auto.svg"`.
- * Logos are tinted white to fit the page; entries without one show a wordmark.
- */
-export const SHOWCASE_LOGOS: Readonly<Record<string, string>> = {};
-
 export const CURRENCIES = ["dzd", "eur", "usd"] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
-/** Budget tiers per currency: [from, to]. Ids are `${currency}-${tier}`. */
-export const BUDGET_BOUNDS: Record<Currency, readonly (readonly [number | null, number | null])[]> =
-  {
-    dzd: [
-      [null, 100_000],
-      [100_000, 300_000],
-      [300_000, 600_000],
-      [600_000, 1_200_000],
-      [1_200_000, null],
-    ],
-    eur: [
-      [null, 700],
-      [700, 2_000],
-      [2_000, 4_000],
-      [4_000, 8_000],
-      [8_000, null],
-    ],
-    usd: [
-      [null, 750],
-      [750, 2_000],
-      [2_000, 4_500],
-      [4_500, 9_000],
-      [9_000, null],
-    ],
-  };
-
-export const budgetId = (currency: Currency, tier: number): string => `${currency}-${tier + 1}`;
+/** Digits a typed budget may have: up to 999,999,999 (the server caps at 1e9). */
+export const BUDGET_DIGITS = 9;
+/** Placeholder amounts: a typical project in each currency. */
+export const BUDGET_EXAMPLE: Record<Currency, number> = { dzd: 250_000, eur: 2_000, usd: 2_000 };
 
 /** Bookable meeting hours, in Algiers time (UTC+1 all year). */
 export const SLOT_HOURS = [10, 11, 12, 14, 15, 16, 17, 18] as const;
@@ -140,6 +118,7 @@ export type Copy = {
     phone: string;
     phoneHint: string;
     budget: string;
+    budgetHint: string;
     currency: string;
     currencies: Record<Currency, string>;
     note: string;
@@ -168,8 +147,6 @@ export type Copy = {
   successBody: (name: string, slot: string) => string;
   whatsappCta: string;
   whatsappMessage: (offer: string) => string;
-  budgetLess: (amount: string) => string;
-  budgetMore: (amount: string) => string;
 };
 
 export const COPY: Record<Lang, Copy> = {
@@ -214,6 +191,7 @@ export const COPY: Record<Lang, Copy> = {
       phone: "Phone number (WhatsApp)",
       phoneHint: "The number connected to your WhatsApp.",
       budget: "Estimated budget for this project",
+      budgetHint: "A rough figure is fine.",
       currency: "Currency",
       currencies: { dzd: "DA", eur: "€", usd: "$" },
       note: "Notes",
@@ -229,7 +207,7 @@ export const COPY: Record<Lang, Copy> = {
     errors: {
       name: "Please enter your name.",
       phone: "Enter a valid WhatsApp number, e.g. +213 6 00 00 00 00.",
-      budget: "Please choose a budget range.",
+      budget: "Please enter your estimated budget.",
       slot: "Please pick a day and a time for the call.",
       note: "Your note is too long.",
       server: "Something went wrong on my side. Please try again, or message me on WhatsApp.",
@@ -244,8 +222,6 @@ export const COPY: Record<Lang, Copy> = {
     whatsappCta: "Prefer WhatsApp? Message me directly",
     whatsappMessage: (offer) =>
       `Hello Alaa, I'd like to talk about a project: ${offer.toLowerCase()}.`,
-    budgetLess: (amount) => `Less than ${amount}`,
-    budgetMore: (amount) => `More than ${amount}`,
   },
 
   fr: {
@@ -292,6 +268,7 @@ export const COPY: Record<Lang, Copy> = {
       phone: "Numéro de téléphone (WhatsApp)",
       phoneHint: "Le numéro relié à votre WhatsApp.",
       budget: "Budget estimé pour ce projet",
+      budgetHint: "Une estimation suffit.",
       currency: "Devise",
       currencies: { dzd: "DA", eur: "€", usd: "$" },
       note: "Notes",
@@ -308,7 +285,7 @@ export const COPY: Record<Lang, Copy> = {
     errors: {
       name: "Veuillez indiquer votre nom.",
       phone: "Entrez un numéro WhatsApp valide, ex. +213 6 00 00 00 00.",
-      budget: "Veuillez choisir une fourchette de budget.",
+      budget: "Veuillez indiquer votre budget estimé.",
       slot: "Veuillez choisir un jour et une heure pour l'appel.",
       note: "Votre note est trop longue.",
       server:
@@ -324,8 +301,6 @@ export const COPY: Record<Lang, Copy> = {
     whatsappCta: "Vous préférez WhatsApp ? Écrivez-moi directement",
     whatsappMessage: (offer) =>
       `Bonjour Alaa, j'aimerais parler d'un projet : ${offer.toLowerCase()}.`,
-    budgetLess: (amount) => `Moins de ${amount}`,
-    budgetMore: (amount) => `Plus de ${amount}`,
   },
 
   ar: {
@@ -368,6 +343,7 @@ export const COPY: Record<Lang, Copy> = {
       phone: "رقم الهاتف (واتساب)",
       phoneHint: "الرقم المرتبط بحسابك على واتساب.",
       budget: "الميزانية التقديرية لهذا المشروع",
+      budgetHint: "يكفي رقم تقريبي.",
       currency: "العملة",
       currencies: { dzd: "دج", eur: "€", usd: "$" },
       note: "ملاحظات",
@@ -383,7 +359,7 @@ export const COPY: Record<Lang, Copy> = {
     errors: {
       name: "يرجى إدخال اسمك.",
       phone: "أدخل رقم واتساب صالحًا، مثال: \u2066+213 6 00 00 00 00\u2069.",
-      budget: "يرجى اختيار نطاق الميزانية.",
+      budget: "يرجى إدخال ميزانيتك التقديرية.",
       slot: "يرجى اختيار يوم وساعة للمكالمة.",
       note: "ملاحظتك طويلة جدًا.",
       server: "حدث خطأ من جهتي. حاول مرة أخرى، أو راسلني مباشرة على واتساب.",
@@ -397,32 +373,15 @@ export const COPY: Record<Lang, Copy> = {
       `شكرًا ${name}. سأؤكّد لك موعد مكالمتنا على Google Meet يوم ${slot} عبر واتساب قريبًا.`,
     whatsappCta: "تفضّل واتساب؟ راسلني مباشرة",
     whatsappMessage: (offer) => `مرحبًا علاء، أودّ التحدث عن مشروع: ${offer}.`,
-    budgetLess: (amount) => `أقل من ${amount}`,
-    budgetMore: (amount) => `أكثر من ${amount}`,
   },
 };
 
-/** "100 000 DA", "2 000 €", "$750" — formatted for the visitor's language. */
-export function formatAmount(lang: Lang, currency: Currency, value: number): string {
-  const number = new Intl.NumberFormat(LANG_META[lang].locale, {
-    maximumFractionDigits: 0,
-  }).format(value);
-  if (currency === "usd") return `$${number}`;
-  if (currency === "eur") return `${number} €`;
-  return `${number} ${COPY[lang].fields.currencies.dzd}`;
-}
-
-export function budgetLabel(lang: Lang, currency: Currency, tier: number): string {
-  const bounds = BUDGET_BOUNDS[currency][tier];
-  if (!bounds) return "";
-  const [from, to] = bounds;
-  const copy = COPY[lang];
-  if (from === null && to !== null) return copy.budgetLess(formatAmount(lang, currency, to));
-  if (to === null && from !== null) return copy.budgetMore(formatAmount(lang, currency, from));
-  if (from !== null && to !== null) {
-    return `${formatAmount(lang, currency, from)} – ${formatAmount(lang, currency, to)}`;
-  }
-  return "";
+/** Groups a typed amount for the visitor's language: 250 000, 250,000… */
+export function groupDigits(lang: Lang, digits: string): string {
+  if (!digits) return "";
+  return new Intl.NumberFormat(LANG_META[lang].locale, { maximumFractionDigits: 0 }).format(
+    Number(digits),
+  );
 }
 
 export function whatsappUrl(text: string): string {

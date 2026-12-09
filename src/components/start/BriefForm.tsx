@@ -1,11 +1,11 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  BUDGET_BOUNDS,
-  budgetId,
-  budgetLabel,
+  BUDGET_DIGITS,
+  BUDGET_EXAMPLE,
   COPY,
   CURRENCIES,
   type Currency,
+  groupDigits,
   type Lang,
   NOTE_MAX,
   type OfferId,
@@ -96,7 +96,8 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [currency, setCurrency] = useState<Currency>("dzd");
-  const [tier, setTier] = useState<number | null>(null);
+  /** The budget as typed, digits only; shown grouped (250 000). */
+  const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState<string | null>(null);
   const [hour, setHour] = useState<SlotHour | null>(null);
@@ -116,7 +117,7 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
     const found = new Set<Field>();
     if (name.trim().length < 2) found.add("name");
     if (!phoneLooksValid(phone)) found.add("phone");
-    if (tier === null) found.add("budget");
+    if (!(Number(amount) > 0)) found.add("budget");
     if (note.length > NOTE_MAX) found.add("note");
     if (!date || hour === null) found.add("slot");
     return found;
@@ -136,7 +137,7 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
 
     const found = validate();
     setErrors(found);
-    if (found.size > 0 || tier === null || !date || hour === null) {
+    if (found.size > 0 || !date || hour === null) {
       focusFirstError(found);
       return;
     }
@@ -151,7 +152,8 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
           offer,
           name: name.trim(),
           phone: phone.trim(),
-          budget: budgetId(currency, tier),
+          currency,
+          amount: Number(amount),
           note: note.trim(),
           date,
           hour,
@@ -208,7 +210,6 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
         const parts = dayParts(lang, day);
         return {
           value: day,
-          className: "w-[4.75rem] shrink-0 snap-start",
           label: (
             <>
               <span className="text-2xs uppercase opacity-70">{parts.weekday}</span>
@@ -357,7 +358,9 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
 
       <Question
         field="budget"
+        htmlFor={`${id}-budget`}
         label={copy.fields.budget}
+        hint={copy.fields.budgetHint}
         error={errorFor("budget")}
         errorId={errorId("budget")}
         aside={
@@ -376,24 +379,35 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
           />
         }
       >
-        <ChoiceGroup
-          name="budget"
-          legend={copy.fields.budget}
-          legendClassName="sr-only"
-          value={tier === null ? null : String(tier)}
-          onChange={(value) => {
-            setTier(Number(value));
-            clearError("budget");
-          }}
-          invalid={errors.has("budget")}
-          describedBy={errors.has("budget") ? errorId("budget") : undefined}
-          options={BUDGET_BOUNDS[currency].map((_, index) => ({
-            value: String(index),
-            label: <span dir="auto">{budgetLabel(lang, currency, index)}</span>,
-          }))}
-          className="grid gap-2.5 sm:grid-cols-2"
-          itemClassName="min-h-[3.25rem] px-4 text-[0.95rem]"
-        />
+        <div dir="ltr" className="relative">
+          <input
+            id={`${id}-budget`}
+            name="budget"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            enterKeyHint="next"
+            required
+            placeholder={groupDigits(lang, String(BUDGET_EXAMPLE[currency]))}
+            value={groupDigits(lang, amount)}
+            onChange={(event) => {
+              // Keep digits only: separators are added back for display.
+              setAmount(
+                event.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, BUDGET_DIGITS),
+              );
+              clearError("budget");
+            }}
+            aria-invalid={errors.has("budget")}
+            aria-describedby={errors.has("budget") ? errorId("budget") : undefined}
+            className={`${INPUT} pe-16 tabular-nums ${border("budget")}`}
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-4 text-sm opacity-60"
+          >
+            {copy.fields.currencies[currency]}
+          </span>
+        </div>
       </Question>
 
       <Question
@@ -443,7 +457,7 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
           invalid={errors.has("slot") && !date}
           describedBy={errors.has("slot") ? errorId("slot") : undefined}
           options={dayOptions}
-          className="scrollbar-hide -mx-1 flex snap-x gap-2.5 overflow-x-auto overscroll-x-contain scroll-px-1 px-1 pb-1"
+          className="grid grid-cols-4 gap-2.5 sm:grid-cols-7"
           itemClassName="min-h-[4.75rem] items-center text-center"
         />
 

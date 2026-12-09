@@ -106,7 +106,7 @@
       ]
     },
     {
-      "source": "/videos/(.*)",
+      "source": "/(videos|work-logos)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

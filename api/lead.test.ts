@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as brief from "../src/data/brief";
 import {
   BOOKING_WINDOW_DAYS,
-  BUDGETS,
+  BUDGET_TIERS,
+  budgetRank,
   buildEmail,
   NOTE_MAX,
   normalizePhone,
@@ -21,7 +22,8 @@ const valid = {
   offer: "ecommerce",
   name: "  Karim   Benali ",
   phone: "0696 28 15 00",
-  budget: "dzd-4",
+  currency: "dzd",
+  amount: 750_000,
   note: "Boutique de vêtements",
   date: "2026-12-10",
   hour: 15,
@@ -33,10 +35,7 @@ const valid = {
 describe("the page and the server agree", () => {
   it("on every option id", () => {
     expect(Object.keys(OFFERS)).toEqual([...brief.OFFER_IDS]);
-    const clientBudgets = brief.CURRENCIES.flatMap((currency) =>
-      brief.BUDGET_BOUNDS[currency].map((_, tier) => brief.budgetId(currency, tier)),
-    );
-    expect(Object.keys(BUDGETS)).toEqual(clientBudgets);
+    expect(Object.keys(BUDGET_TIERS)).toEqual([...brief.CURRENCIES]);
     expect([...SLOT_HOURS]).toEqual([...brief.SLOT_HOURS]);
     expect(BOOKING_WINDOW_DAYS).toBe(brief.BOOKING_WINDOW_DAYS);
     expect(NOTE_MAX).toBe(brief.NOTE_MAX);
@@ -64,7 +63,12 @@ describe("validateLead", () => {
     expect(result).toMatchObject({
       ok: true,
       spam: false,
-      lead: { name: "Karim Benali", phone: "+213696281500", budget: "dzd-4", hour: 15 },
+      lead: {
+        name: "Karim Benali",
+        phone: "+213696281500",
+        budget: { currency: "dzd", amount: 750_000 },
+        hour: 15,
+      },
     });
   });
 
@@ -80,7 +84,7 @@ describe("validateLead", () => {
   });
 
   it("reports every invalid field", () => {
-    const result = validateLead({ offer: "logo", budget: "dzd-9" }, NOW);
+    const result = validateLead({ offer: "logo", currency: "dzd", amount: -5 }, NOW);
     expect(result).toEqual({
       ok: false,
       errors: ["lang", "offer", "name", "phone", "budget", "slot"],
@@ -108,13 +112,36 @@ describe("validateLead", () => {
   });
 });
 
+describe("budget", () => {
+  it("ranks a typed amount into the five tiers, bounds included", () => {
+    expect(budgetRank("dzd", 99_999)).toBe(1);
+    expect(budgetRank("dzd", 100_000)).toBe(2);
+    expect(budgetRank("dzd", 1_200_000)).toBe(5);
+    expect(budgetRank("eur", 650)).toBe(1);
+    expect(budgetRank("usd", 9_000)).toBe(5);
+  });
+
+  it.each([
+    ["no currency", { currency: undefined }],
+    ["an unknown currency", { currency: "btc" }],
+    ["a string amount", { amount: "500000" }],
+    ["zero", { amount: 0 }],
+    ["a fraction", { amount: 1.5 }],
+    ["an absurd amount", { amount: 5e12 }],
+  ])("rejects %s", (_, patch) => {
+    const result = validateLead({ ...valid, ...patch }, NOW);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors).toEqual(["budget"]);
+  });
+});
+
 describe("buildEmail", () => {
   it("puts the website type and budget tier up front, and escapes visitor input", () => {
     const result = validateLead({ ...valid, note: "<script>alert(1)</script>" }, NOW);
     if (!result.ok) throw new Error("expected a valid lead");
     const email = buildEmail(result.lead);
 
-    expect(email.subject).toBe("[4/5 · 600,000 – 1,200,000 DA] E-commerce platform — Karim Benali");
+    expect(email.subject).toBe("[4/5 · 750,000 DA] E-commerce platform — Karim Benali");
     expect(email.html).toContain("E-commerce platform");
     expect(email.html).toContain("&lt;script&gt;");
     expect(email.html).not.toContain("<script>");

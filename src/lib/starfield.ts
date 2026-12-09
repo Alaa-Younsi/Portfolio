@@ -87,7 +87,10 @@ export function createStarField(
   scene: Scene = "home",
   { lite = false }: StarFieldOptions = {},
 ): StarFieldHandle {
-  const maxDpr = lite ? 1.5 : MAX_DPR;
+  // Lite: 1 canvas pixel per CSS pixel. Stars are soft dots, so a phone's 3x
+  // screen gains nothing visible from more, and each frame fills 2.25x fewer
+  // pixels than at 1.5 — the difference between smooth and janky scrolling.
+  const maxDpr = lite ? 1 : MAX_DPR;
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("StarField: 2D context unavailable");
 
@@ -355,19 +358,16 @@ export function createStarField(
     );
   };
 
-  // Lite mode (the phone-first /start page): the sky runs at 30 fps and holds
-  // still while the page scrolls, so a mid-range phone spends its frame
-  // budget on the scroll itself. Nobody can watch stars drift mid-swipe.
-  let scrollingUntil = 0;
+  // Lite mode (the phone-first /start page): the sky keeps moving, scroll
+  // included, at 30 fps — half the paints, so the scroll keeps the rest of
+  // the frame budget.
   let lastPaint = 0;
   const LITE_FRAME_MS = 1000 / 30 - 2;
 
   let faulted = false;
   const step = (now: number): void => {
     if (lite) {
-      if (now < scrollingUntil || now - lastPaint < LITE_FRAME_MS) {
-        // Restart dt after a hold so the sky doesn't jump forward.
-        if (now < scrollingUntil) lastFrame = 0;
+      if (now - lastPaint < LITE_FRAME_MS) {
         frameId = requestAnimationFrame(step);
         return;
       }
@@ -417,10 +417,6 @@ export function createStarField(
   const onMouseMove = (event: MouseEvent): void => {
     touchInput = false;
     movePointer(event.clientX, event.clientY);
-  };
-
-  const onScroll = (): void => {
-    scrollingUntil = performance.now() + 180;
   };
 
   const onTouchMove = (event: TouchEvent): void => {
@@ -475,8 +471,6 @@ export function createStarField(
   document.addEventListener("touchend", onPointerLeave, { passive: true });
   document.addEventListener("mouseleave", onPointerLeave);
   document.addEventListener("visibilitychange", onVisibilityChange);
-  // Scroll events don't bubble; capture sees every scroller on the page.
-  if (lite) document.addEventListener("scroll", onScroll, { capture: true, passive: true });
 
   return {
     setFullScreen(value) {
@@ -508,7 +502,6 @@ export function createStarField(
       document.removeEventListener("touchend", onPointerLeave);
       document.removeEventListener("mouseleave", onPointerLeave);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      document.removeEventListener("scroll", onScroll, { capture: true });
     },
   };
 }
