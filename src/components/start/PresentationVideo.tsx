@@ -71,6 +71,9 @@ export function PresentationVideo({ offer, offerLabel, soonLabel }: Presentation
           disableRemotePlayback
           preload="metadata"
           tabIndex={-1}
+          // `muted` is a DOM property React never writes into prebuilt HTML;
+          // the effect above sets it before playing.
+          suppressHydrationWarning
           aria-label={offerLabel}
           className="pointer-events-none h-full w-full select-none bg-black object-contain"
         >

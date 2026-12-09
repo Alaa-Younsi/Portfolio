@@ -22,7 +22,7 @@ const isOffer = (value: unknown): value is OfferId => OFFER_IDS.includes(value a
  * `?lang=` and `?type=` win, so each ad set can link straight to its own
  * language and offer; then the visitor's last choice, then their browser.
  */
-function initialLang(): Lang {
+export function initialLang(): Lang {
   const param = new URLSearchParams(window.location.search).get("lang");
   if (isLang(param)) return param;
   try {
@@ -35,7 +35,7 @@ function initialLang(): Lang {
   return isLang(browser) ? browser : "en";
 }
 
-function initialOffer(): OfferId {
+export function initialOffer(): OfferId {
   const param = new URLSearchParams(window.location.search).get("type");
   return isOffer(param) ? param : "ecommerce";
 }
@@ -86,12 +86,23 @@ function Intro({ lang }: { lang: Lang }) {
   );
 }
 
-export function Start() {
-  const [lang, setLang] = useState<Lang>(initialLang);
-  const [offer, setOffer] = useState<OfferId>(initialOffer);
+type StartProps = {
+  /** Fixed by the caller in the browser and at build time; read from the URL otherwise. */
+  initial?: { lang: Lang; offer: OfferId };
+};
+
+export function Start({ initial }: StartProps) {
+  const [lang, setLang] = useState<Lang>(() => initial?.lang ?? initialLang());
+  const [offer, setOffer] = useState<OfferId>(() => initial?.offer ?? initialOffer());
   const copy = COPY[lang];
 
   useGlitchBursts(true);
+
+  // `start-boot.js` hides the prebuilt page from visitors who need another
+  // language or offer; their version is on screen now.
+  useEffect(() => {
+    document.documentElement.classList.remove("start-pending");
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -188,7 +199,8 @@ export function Start() {
             <ServiceDetails lang={lang} offer={offer} offerLabel={copy.offers[offer].label} />
           </section>
 
-          <p dir="ltr" className="mt-14 text-center text-2xs opacity-50">
+          {/* The year is the build's in the prebuilt HTML; the browser corrects it. */}
+          <p dir="ltr" className="mt-14 text-center text-2xs opacity-50" suppressHydrationWarning>
             © {new Date().getFullYear()} {site.name}
           </p>
         </div>

@@ -1,7 +1,9 @@
+import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
-import { loadEnv, type Plugin, type ViteDevServer } from "vite";
+import { createServer, loadEnv, type Plugin, type ViteDevServer } from "vite";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -139,6 +141,46 @@ function seo(): Plugin {
   };
 }
 
+/**
+ * Writes the rendered /start page into `dist/start.html`, so search engines,
+ * link previews and slow phones get the content without running JavaScript.
+ * The same Vite config renders it (aliases, env, defines), so the HTML matches
+ * what the browser bundle renders and React can attach to it.
+ */
+function prerender(): Plugin {
+  let root = "";
+  let outDir = "";
+  return {
+    name: "prerender-start",
+    apply: "build",
+    configResolved(config) {
+      root = config.root;
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      const server = await createServer({
+        root,
+        mode: "production",
+        logLevel: "error",
+        appType: "custom",
+        server: { middlewareMode: true, hmr: false, ws: false },
+      });
+      try {
+        const { render } = (await server.ssrLoadModule("/src/prerender.tsx")) as {
+          render: () => string;
+        };
+        const file = resolve(outDir, "start.html");
+        const html = await readFile(file, "utf8");
+        const slot = '<div id="root"></div>';
+        if (html.split(slot).length !== 2) throw new Error(`start.html needs exactly one ${slot}`);
+        await writeFile(file, html.replace(slot, `<div id="root">${render()}</div>`));
+      } finally {
+        await server.close();
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // Server-only variables for the dev API (never prefixed with VITE_, so none
   // of them can reach the browser bundle).
@@ -147,7 +189,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react(), seo()],
+    plugins: [react(), seo(), prerender()],
 
     define: {
       __SITE_URL__: JSON.stringify(SITE_URL),

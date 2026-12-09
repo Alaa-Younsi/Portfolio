@@ -1,21 +1,26 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { ErrorBoundary } from "react-error-boundary";
-import { ErrorFallback } from "@/components/ErrorFallback";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { startPixel } from "@/lib/pixel";
-import { Start } from "@/pages/Start";
+import { initialLang, initialOffer } from "@/pages/Start";
+import { PRERENDERED, StartRoot } from "@/pages/StartRoot";
 import "@/index.css";
 
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root element in start.html");
 
-createRoot(container).render(
-  <StrictMode>
-    <ErrorBoundary FallbackComponent={ErrorFallback} onReset={() => window.location.reload()}>
-      <Start />
-    </ErrorBoundary>
-  </StrictMode>,
-);
+const initial = { lang: initialLang(), offer: initialOffer() };
+const app = <StartRoot initial={initial} />;
+
+// start.html ships the page prebuilt in English for the e-commerce offer.
+// Visitors who get exactly that keep the HTML and React attaches to it; for
+// anyone else (another language or offer) `start-boot.js` kept it hidden, and
+// React draws their version from scratch.
+const prebuilt = container.firstElementChild !== null;
+if (prebuilt && initial.lang === PRERENDERED.lang && initial.offer === PRERENDERED.offer) {
+  hydrateRoot(container, app);
+} else {
+  container.textContent = "";
+  createRoot(container).render(app);
+}
 
 // The pixel waits for the page to be idle: it must never cost the first paint.
 window.addEventListener("load", () => setTimeout(startPixel, 1500), { once: true });

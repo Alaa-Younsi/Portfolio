@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  BOOKING_WINDOW_DAYS,
   BUDGET_DIGITS,
   BUDGET_EXAMPLE,
   COPY,
@@ -12,6 +13,7 @@ import {
   SLOT_HOURS,
   type SlotHour,
 } from "@/data/brief";
+import { useHydrated } from "@/hooks/useHydrated";
 import {
   algiersTime,
   bookableDays,
@@ -31,6 +33,15 @@ type Field = "name" | "phone" | "budget" | "slot" | "note";
 type Status = "idle" | "sending" | "sent" | "server" | "network" | "captcha";
 
 const FIELD_ORDER: readonly Field[] = ["name", "phone", "budget", "note", "slot"];
+
+/** Same boxes as the real choices, empty: shown until the visitor's dates are known. */
+const blank = (prefix: string, count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    value: `${prefix}-${index}`,
+    label: <span aria-hidden="true">&nbsp;</span>,
+  }));
+const BLANK_DAYS = blank("day", BOOKING_WINDOW_DAYS);
+const BLANK_HOURS = blank("hour", SLOT_HOURS.length);
 
 const INPUT =
   "block w-full rounded-none border bg-black px-4 py-3.5 text-base text-fg outline-none transition-colors duration-200 placeholder:text-white/35 focus:border-line";
@@ -90,8 +101,11 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
   const doneRef = useRef<HTMLDivElement>(null);
   const startedAt = useRef(performance.now());
   const turnstile = useRef<TurnstileHandle>(null);
-  const [days] = useState(() => bookableDays(new Date()));
-  const timeZone = useMemo(visitorTimeZone, []);
+  // Dates and times depend on the visitor's clock and time zone, which the
+  // prebuilt HTML can't know: until React attaches, the grids hold blank boxes.
+  const hydrated = useHydrated();
+  const days = useMemo(() => (hydrated ? bookableDays(new Date()) : []), [hydrated]);
+  const timeZone = useMemo(() => (hydrated ? visitorTimeZone() : null), [hydrated]);
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -206,42 +220,46 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
   // keystrokes in the text fields must not re-format 25 dates.
   const dayOptions = useMemo(
     () =>
-      days.map((day) => {
-        const parts = dayParts(lang, day);
-        return {
-          value: day,
-          label: (
-            <>
-              <span className="text-2xs uppercase opacity-70">{parts.weekday}</span>
-              <span className="font-display text-xl font-bold leading-tight">{parts.day}</span>
-              <span className="text-2xs opacity-70">{parts.month}</span>
-            </>
-          ),
-        };
-      }),
+      days.length === 0
+        ? BLANK_DAYS
+        : days.map((day) => {
+            const parts = dayParts(lang, day);
+            return {
+              value: day,
+              label: (
+                <>
+                  <span className="text-2xs uppercase opacity-70">{parts.weekday}</span>
+                  <span className="font-display text-xl font-bold leading-tight">{parts.day}</span>
+                  <span className="text-2xs opacity-70">{parts.month}</span>
+                </>
+              ),
+            };
+          }),
     [days, lang],
   );
 
   const hourOptions = useMemo(
     () =>
-      SLOT_HOURS.map((slot) => {
-        const at = slotInstant(date ?? days[0] ?? "2000-01-01", slot);
-        return {
-          value: String(slot),
-          label: (
-            <>
-              <span dir="ltr" className="text-base tabular-nums">
-                {localTime(lang, at)}
-              </span>
-              {!sameAsAlgiers(at) && (
-                <span className="mt-0.5 text-[0.6rem] leading-tight opacity-60">
-                  {COPY[lang].fields.algiersTime(algiersTime(lang, slot))}
-                </span>
-              )}
-            </>
-          ),
-        };
-      }),
+      days.length === 0
+        ? BLANK_HOURS
+        : SLOT_HOURS.map((slot) => {
+            const at = slotInstant(date ?? days[0] ?? "2000-01-01", slot);
+            return {
+              value: String(slot),
+              label: (
+                <>
+                  <span dir="ltr" className="text-base tabular-nums">
+                    {localTime(lang, at)}
+                  </span>
+                  {!sameAsAlgiers(at) && (
+                    <span className="mt-0.5 text-[0.6rem] leading-tight opacity-60">
+                      {COPY[lang].fields.algiersTime(algiersTime(lang, slot))}
+                    </span>
+                  )}
+                </>
+              ),
+            };
+          }),
     [date, days, lang],
   );
 

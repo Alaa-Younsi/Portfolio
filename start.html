@@ -45,6 +45,9 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
 
+    <!-- Tiny and blocking on purpose: it must decide before the first paint. -->
+    <script src="/start-boot.js"></script>
+
     <link
       rel="preload"
       href="/fonts/geist-mono-latin-wght-normal.woff2"
@@ -69,7 +72,7 @@
             "@id": "%SITE_URL%/start#page",
             "url": "%SITE_URL%/start",
             "name": "Let's build your unique website — Alaa Younsi",
-            "inLanguage": ["en", "fr", "ar"],
+            "inLanguage": "en",
             "isPartOf": { "@id": "%SITE_URL%/#website" },
             "about": { "@id": "%SITE_URL%/start#service" },
             "breadcrumb": {
@@ -84,20 +87,115 @@
             "@type": "ProfessionalService",
             "@id": "%SITE_URL%/start#service",
             "name": "Alaa Younsi — Web development",
+            "description": "Custom e-commerce platforms, showcase websites, business software and web platforms, designed and coded by Alaa Younsi, a certified developer with over 5 years of experience.",
             "url": "%SITE_URL%/start",
             "image": "%SITE_URL%/og-image.png",
+            "logo": "%SITE_URL%/icon-512.png",
             "telephone": "+213696281500",
-            "areaServed": ["DZ", "FR"],
-            "availableLanguage": ["en", "fr", "ar"],
-            "founder": { "@type": "Person", "name": "Alaa Younsi", "url": "%SITE_URL%/" },
+            "address": {
+              "@type": "PostalAddress",
+              "addressCountry": "DZ"
+            },
+            "areaServed": [
+              {
+                "@type": "Country",
+                "name": "Algeria"
+              },
+              {
+                "@type": "Country",
+                "name": "France"
+              }
+            ],
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "contactType": "sales",
+              "telephone": "+213696281500",
+              "url": "https://wa.me/213696281500",
+              "availableLanguage": [
+                "English",
+                "French",
+                "Arabic"
+              ]
+            },
+            "founder": {
+              "@type": "Person",
+              "@id": "%SITE_URL%/#person",
+              "name": "Alaa Younsi",
+              "url": "%SITE_URL%/"
+            },
+            "sameAs": [
+              "https://github.com/Alaa-Younsi",
+              "https://www.instagram.com/ashv3il/",
+              "https://x.com/ashv3il",
+              "https://linktr.ee/ashv3il"
+            ],
+            "knowsAbout": [
+              "React",
+              "TypeScript",
+              "Vite",
+              "Tailwind CSS",
+              "Supabase",
+              "PostgreSQL",
+              "Vercel",
+              "Meta Pixel",
+              "GSAP",
+              "Three.js",
+              "PWA",
+              "Next.js",
+              "Resend"
+            ],
             "hasOfferCatalog": {
               "@type": "OfferCatalog",
               "name": "Websites and software",
               "itemListElement": [
-                { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "E-commerce platform" } },
-                { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Showcase website" } },
-                { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Software" } },
-                { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Custom platform" } }
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "E-commerce platform",
+                    "description": "A complete online store designed around your brand, with an admin dashboard where you manage products, orders and deliveries yourself, no developer needed.",
+                    "provider": {
+                      "@id": "%SITE_URL%/start#service"
+                    },
+                    "areaServed": "DZ"
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "Showcase website",
+                    "description": "A unique website that presents your company, services and work, designed to make a strong first impression and turn visitors into calls and messages.",
+                    "provider": {
+                      "@id": "%SITE_URL%/start#service"
+                    },
+                    "areaServed": "DZ"
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "Software",
+                    "description": "Software built around the way your business works: bookings, stock, billing and staff in one place, accessible from your computer, tablet or phone.",
+                    "provider": {
+                      "@id": "%SITE_URL%/start#service"
+                    },
+                    "areaServed": "DZ"
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "Custom platform",
+                    "description": "A custom platform built around your idea: marketplace, SaaS, client portal or booking platform, from the first version to launch and growth.",
+                    "provider": {
+                      "@id": "%SITE_URL%/start#service"
+                    },
+                    "areaServed": "DZ"
+                  }
+                }
               ]
             }
           }
@@ -113,7 +211,7 @@
         body { padding: 2rem; color: #fff; background: #000; overflow: auto; height: auto; }
         noscript a { color: #fff; }
       </style>
-      <h1>Let's build your unique website</h1>
+      <p>Let's build your unique website</p>
       <p>This form needs JavaScript. You can reach me directly on WhatsApp:</p>
       <p><a href="https://wa.me/213696281500">+213 696 28 15 00</a></p>
     </noscript>

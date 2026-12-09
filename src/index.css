@@ -257,3 +257,17 @@
     animation: none;
   }
 }
+
+/* /start: the prebuilt page stays hidden while React draws another language
+   or offer (see public/start-boot.js). If the app never loads, it shows
+   anyway after 4 s rather than leave a blank page. */
+.start-pending #root {
+  visibility: hidden;
+  animation: start-reveal 0s 4s forwards;
+}
+
+@keyframes start-reveal {
+  to {
+    visibility: visible;
+  }
+}
