@@ -39,7 +39,8 @@ const VIDEO_VERSION = 3;
 /**
  * The videos are served from Cloudflare (Worker `ashv3il-media`, with Range
  * support): from Algeria it was steadily 5-11 s for a 720p loop where Vercel
- * swung between 0.5 s and 60 s+. Re-upload there after re-encoding.
+ * swung between 0.5 s and 60 s+. Re-upload there after re-encoding: the deploy
+ * folder (files + worker) is Desktop/portfolio-recordings/presentation-v2/cloudflare-media.
  */
 const MEDIA = "https://ashv3il-media.ashv3il.workers.dev/videos";
 const video = (id: OfferId): OfferVideo => ({
