@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHOWCASE } from "@/data/brief";
+import { SERVICE_COPY } from "@/data/services";
 import { Start } from "./Start";
 
 function stubReducedMotion(): void {
@@ -55,6 +56,22 @@ describe("Start", () => {
       ).toHaveAttribute("href", item.url);
     }
     expect(window.location.search).toContain("type=vitrine");
+  });
+
+  it("details what the chosen offer includes", () => {
+    render(<Start />);
+    expect(
+      screen.getByRole("heading", { level: 2, name: "What your e-commerce platform includes" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /^Software/ }));
+    expect(
+      screen.getByRole("heading", { level: 2, name: "What your software includes" }),
+    ).toBeInTheDocument();
+    for (const label of ["Stack", "Features", "Security", "SEO", "Performance"]) {
+      expect(screen.getByRole("heading", { level: 3, name: label })).toBeInTheDocument();
+    }
+    expect(screen.getByText(SERVICE_COPY.en.offers.software.security[1] ?? "")).toBeInTheDocument();
   });
 
   it("refuses to send an incomplete brief", () => {

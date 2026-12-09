@@ -5,6 +5,7 @@ import { BriefForm } from "@/components/start/BriefForm";
 import { ChoiceGroup } from "@/components/start/ChoiceGroup";
 import { LanguageSwitch } from "@/components/start/LanguageSwitch";
 import { PresentationVideo } from "@/components/start/PresentationVideo";
+import { ServiceDetails } from "@/components/start/ServiceDetails";
 import { Showcase } from "@/components/start/Showcase";
 import { TypedText } from "@/components/TypedText";
 import { site } from "@/config/site";
@@ -178,9 +179,13 @@ export function Start() {
             </Step>
           </div>
 
-          {/* About me, under the form: more details will join it here. */}
+          {/* About me, then what the selected offer includes. */}
           <section className="mt-16 sm:mt-6 sm:border sm:border-line sm:bg-black sm:p-8">
             <p className="text-[0.95rem] leading-relaxed opacity-85 sm:text-base">{copy.intro}</p>
+          </section>
+
+          <section className="mt-16 sm:mt-6 sm:border sm:border-line sm:bg-black sm:p-8">
+            <ServiceDetails lang={lang} offer={offer} offerLabel={copy.offers[offer].label} />
           </section>
 
           <p dir="ltr" className="mt-14 text-center text-2xs opacity-50">
