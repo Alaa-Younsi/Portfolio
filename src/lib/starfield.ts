@@ -355,8 +355,24 @@ export function createStarField(
     );
   };
 
+  // Lite mode (the phone-first /start page): the sky runs at 30 fps and holds
+  // still while the page scrolls, so a mid-range phone spends its frame
+  // budget on the scroll itself. Nobody can watch stars drift mid-swipe.
+  let scrollingUntil = 0;
+  let lastPaint = 0;
+  const LITE_FRAME_MS = 1000 / 30 - 2;
+
   let faulted = false;
   const step = (now: number): void => {
+    if (lite) {
+      if (now < scrollingUntil || now - lastPaint < LITE_FRAME_MS) {
+        // Restart dt after a hold so the sky doesn't jump forward.
+        if (now < scrollingUntil) lastFrame = 0;
+        frameId = requestAnimationFrame(step);
+        return;
+      }
+      lastPaint = now;
+    }
     try {
       tick(now);
       update();
@@ -403,7 +419,13 @@ export function createStarField(
     movePointer(event.clientX, event.clientY);
   };
 
+  const onScroll = (): void => {
+    scrollingUntil = performance.now() + 180;
+  };
+
   const onTouchMove = (event: TouchEvent): void => {
+    // On /start a touch is a scroll, not a gesture aimed at the sky.
+    if (lite) return;
     const touch = event.touches[0];
     if (!touch) return;
     touchInput = true;
@@ -453,6 +475,8 @@ export function createStarField(
   document.addEventListener("touchend", onPointerLeave, { passive: true });
   document.addEventListener("mouseleave", onPointerLeave);
   document.addEventListener("visibilitychange", onVisibilityChange);
+  // Scroll events don't bubble; capture sees every scroller on the page.
+  if (lite) document.addEventListener("scroll", onScroll, { capture: true, passive: true });
 
   return {
     setFullScreen(value) {
@@ -484,6 +508,7 @@ export function createStarField(
       document.removeEventListener("touchend", onPointerLeave);
       document.removeEventListener("mouseleave", onPointerLeave);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      document.removeEventListener("scroll", onScroll, { capture: true });
     },
   };
 }

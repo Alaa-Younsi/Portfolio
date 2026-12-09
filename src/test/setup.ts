@@ -60,3 +60,10 @@ if (!window.matchMedia) {
 afterEach(() => {
   cleanup();
 });
+
+// jsdom has no media playback: the presentation video only needs the calls to resolve.
+Object.defineProperty(HTMLMediaElement.prototype, "play", {
+  configurable: true,
+  value: async () => {},
+});
+Object.defineProperty(HTMLMediaElement.prototype, "pause", { configurable: true, value: () => {} });

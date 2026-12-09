@@ -27,11 +27,28 @@ export type OfferId = (typeof OFFER_IDS)[number];
  * One presentation video per offer, served from /public (16:9, H.264 MP4).
  * Leave `src` null until the video exists — the frame shows a placeholder.
  */
-export const OFFER_VIDEOS: Record<OfferId, { src: string | null; poster: string | null }> = {
-  ecommerce: { src: null, poster: null },
-  vitrine: { src: null, poster: null },
-  software: { src: null, poster: null },
-  platform: { src: null, poster: null },
+/**
+ * Presentation video per offer: a 1080p file for wide screens, a 720p one for
+ * phones (a 390-px-wide player gains nothing from 1080p but the bytes), each
+ * in AV1 (~40 % smaller) with an H.264 fallback, and a poster shown before playback. `null` keeps the viewfinder placeholder.
+ */
+export type OfferVideo = { hd: string; sd: string; hdAv1: string; sdAv1: string; poster: string };
+
+/** Bump after re-encoding: the files are cached for a week under the same name. */
+const VIDEO_VERSION = 1;
+const video = (id: OfferId): OfferVideo => ({
+  hd: `/videos/${id}-1080.mp4?v=${VIDEO_VERSION}`,
+  sd: `/videos/${id}-720.mp4?v=${VIDEO_VERSION}`,
+  hdAv1: `/videos/${id}-1080.av1.mp4?v=${VIDEO_VERSION}`,
+  sdAv1: `/videos/${id}-720.av1.mp4?v=${VIDEO_VERSION}`,
+  poster: `/videos/${id}-poster.webp?v=${VIDEO_VERSION}`,
+});
+
+export const OFFER_VIDEOS: Record<OfferId, OfferVideo | null> = {
+  ecommerce: video("ecommerce"),
+  vitrine: video("vitrine"),
+  software: video("software"),
+  platform: video("platform"),
 };
 
 /** Titles from `src/data/projects.ts` shown under each offer, in this order. */

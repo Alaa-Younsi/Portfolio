@@ -59,6 +59,51 @@
       type="font/woff2"
       crossorigin
     />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": "%SITE_URL%/start#page",
+            "url": "%SITE_URL%/start",
+            "name": "Let's build your unique website — Alaa Younsi",
+            "inLanguage": ["en", "fr", "ar"],
+            "isPartOf": { "@id": "%SITE_URL%/#website" },
+            "about": { "@id": "%SITE_URL%/start#service" },
+            "breadcrumb": {
+              "@type": "BreadcrumbList",
+              "itemListElement": [
+                { "@type": "ListItem", "position": 1, "name": "Home", "item": "%SITE_URL%/" },
+                { "@type": "ListItem", "position": 2, "name": "Book a meeting", "item": "%SITE_URL%/start" }
+              ]
+            }
+          },
+          {
+            "@type": "ProfessionalService",
+            "@id": "%SITE_URL%/start#service",
+            "name": "Alaa Younsi — Web development",
+            "url": "%SITE_URL%/start",
+            "image": "%SITE_URL%/og-image.png",
+            "telephone": "+213696281500",
+            "areaServed": ["DZ", "FR"],
+            "availableLanguage": ["en", "fr", "ar"],
+            "founder": { "@type": "Person", "name": "Alaa Younsi", "url": "%SITE_URL%/" },
+            "hasOfferCatalog": {
+              "@type": "OfferCatalog",
+              "name": "Websites and software",
+              "itemListElement": [
+                { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "E-commerce platform" } },
+                { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Showcase website" } },
+                { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Software" } },
+                { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Custom platform" } }
+              ]
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { OFFER_VIDEOS, type OfferId } from "@/data/brief";
 
 type PresentationVideoProps = {
@@ -5,6 +6,9 @@ type PresentationVideoProps = {
   offerLabel: string;
   soonLabel: string;
 };
+
+const AV1 = 'video/mp4; codecs="av01.0.08M.08"';
+const WIDE = "(min-width: 768px)";
 
 /** Corner ticks of a camera viewfinder. */
 const CORNERS = [
@@ -21,19 +25,62 @@ const CORNERS = [
  */
 export function PresentationVideo({ offer, offerLabel, soonLabel }: PresentationVideoProps) {
   const video = OFFER_VIDEOS[offer];
+  const ref = useRef<HTMLVideoElement>(null);
+
+  // A silent loop with no controls. It only plays while on screen: off-screen
+  // decoding would cost a phone battery and scroll smoothness for nothing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new offer mounts a new <video> (key), which must be observed again
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.muted = true; // React doesn't reflect `muted` to the DOM; autoplay needs it
+    const play = async () => {
+      try {
+        await el.play();
+      } catch {
+        // Autoplay refused (e.g. iOS Low Power Mode): the poster stays.
+      }
+    };
+    if (typeof IntersectionObserver === "undefined") {
+      void play();
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) void play();
+        else el.pause();
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [offer]);
 
   return (
     <div className="relative aspect-video w-full overflow-hidden border border-line bg-black">
-      {video.src ? (
+      {video ? (
         <video
-          key={video.src}
-          src={video.src}
-          poster={video.poster ?? undefined}
-          controls
+          ref={ref}
+          key={offer}
+          poster={video.poster}
+          autoPlay
+          loop
+          muted
           playsInline
+          disablePictureInPicture
+          disableRemotePlayback
           preload="metadata"
-          className="h-full w-full bg-black object-contain"
+          tabIndex={-1}
+          aria-label={offerLabel}
+          className="pointer-events-none h-full w-full select-none bg-black object-contain"
         >
+          {/* Browsers take the first source they can play that matches:
+              AV1 where supported, else H.264; 1080p on wide screens, 720p on
+              phones. The titles are burnt in, and there is no audio. */}
+          <source src={video.hdAv1} type={AV1} media={WIDE} />
+          <source src={video.hd} type="video/mp4" media={WIDE} />
+          <source src={video.sdAv1} type={AV1} />
+          <source src={video.sd} type="video/mp4" />
           <track kind="captions" />
         </video>
       ) : (

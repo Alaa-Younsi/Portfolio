@@ -22,6 +22,7 @@ import {
   slotSummary,
   visitorTimeZone,
 } from "@/lib/booking";
+import { trackPixel } from "@/lib/pixel";
 import { ChoiceGroup } from "./ChoiceGroup";
 import { TURNSTILE_ENABLED, Turnstile, type TurnstileHandle } from "./Turnstile";
 import { WhatsAppButton } from "./WhatsAppButton";
@@ -163,6 +164,7 @@ export function BriefForm({ lang, offer }: BriefFormProps) {
 
       if (response.ok) {
         setStatus("sent");
+        trackPixel("Lead", { content_category: offer, currency: currency.toUpperCase() });
         return;
       }
       if (response.status === 403 && TURNSTILE_ENABLED) {
